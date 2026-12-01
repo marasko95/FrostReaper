@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Frost Reaper - TitanHelper module
 // @namespace    frost-reaper
-// @version      0.5.39
+// @version      0.5.40
 // @description  Niezależny moduł TitanHelper dla Frost Reaper (natywne okno Margonem).
 // @match        *://*.margonem.pl/*
 // @match        *://margonem.pl/*
@@ -168,42 +168,42 @@
     window.visualViewport?.addEventListener('resize', restore);
     restore();
     requestAnimationFrame(restore);
-    const header=[...element.querySelectorAll('.window-header,.header,.title,.window-title,.c-window-header,.name-window')]
-      .find(node=>!node.closest('.content'))||element;
-    header.style.setProperty('touch-action','none','important');
-    const blocked=t=>t?.closest?.('button,input,select,textarea,a,.collapse,.fr-native-gear,.fr-as-gear,.content');
-    const start=(e,x,y,type)=>{
-      if(blocked(e.target)||(e.button!==undefined&&e.button!==0))return;
+    // Capture on window, before the game's own drag handlers. Do not rely on
+    // a guessed header selector (the native window may rebuild its header).
+    const blocked=t=>t?.closest?.('button,input,select,textarea,a,label,.collapse,.fr-native-gear,[data-fr-settings-toggle],#fr-th-body');
+    const start=e=>{
+      if(!element.isConnected || !element.contains(e.target) || blocked(e.target) || e.button!==0 || !e.isPrimary)return;
       const r=element.getBoundingClientRect();
-      active={x,y,left:r.left,top:r.top,type};
+      const body=element.querySelector('#fr-th-body');
+      if(body && e.clientY>=body.getBoundingClientRect().top)return;
+      active={id:e.pointerId,x:e.clientX,y:e.clientY,left:r.left,top:r.top,moved:false};
       e.preventDefault();e.stopImmediatePropagation();
     };
-    const move=(e,x,y,type)=>{
-      if(!active||active.type!==type)return;
-      apply(active.left+x-active.x,active.top+y-active.y);
+    const move=e=>{
+      if(!active||active.id!==e.pointerId)return;
+      const dx=e.clientX-active.x,dy=e.clientY-active.y;
+      if(!active.moved && Math.abs(dx)+Math.abs(dy)<3)return;
+      active.moved=true;
+      apply(active.left+dx,active.top+dy);
+      active.last={left:parseFloat(element.style.left),top:parseFloat(element.style.top)};
       e.preventDefault();e.stopImmediatePropagation();
     };
-    const finish=type=>{
-      if(!active||active.type!==type)return;
-      const left=parseFloat(element.style.left), top=parseFloat(element.style.top);
+    const finish=e=>{
+      if(!active||(e?.pointerId!==undefined&&e.pointerId!==active.id))return;
+      const last=active.last;
       active=null;
-      if (!Number.isFinite(left) || !Number.isFinite(top)) return;
-      saved={left:Math.round(left),top:Math.round(top)};
-      try{localStorage.setItem(key,JSON.stringify(saved))}catch(_){}
+      if(last && Number.isFinite(last.left)&&Number.isFinite(last.top)){
+        saved=last;
+        try{localStorage.setItem(key,JSON.stringify(saved))}catch(_){}
+      }
       restore();
     };
-    header.addEventListener('mousedown',e=>start(e,e.clientX,e.clientY,'mouse'),true);
-    document.addEventListener('mousemove',e=>move(e,e.clientX,e.clientY,'mouse'),true);
-    document.addEventListener('mouseup',()=>finish('mouse'),true);
-    header.addEventListener('touchstart',e=>{
-      if(e.touches.length===1)start(e,e.touches[0].clientX,e.touches[0].clientY,'touch');
-    },{capture:true,passive:false});
-    document.addEventListener('touchmove',e=>{
-      if(active?.type==='touch'&&e.touches.length)move(e,e.touches[0].clientX,e.touches[0].clientY,'touch');
-    },{capture:true,passive:false});
-    document.addEventListener('touchend',()=>finish('touch'),true);
-    document.addEventListener('touchcancel',()=>finish('touch'),true);
-    window.addEventListener('blur',()=>{finish('mouse');finish('touch')});
+    window.addEventListener('pointerdown',start,true);
+    window.addEventListener('pointermove',move,true);
+    window.addEventListener('pointerup',finish,true);
+    window.addEventListener('pointercancel',finish,true);
+    window.addEventListener('blur',finish);
+
   }
 
   function nativeWindow() {
@@ -659,13 +659,13 @@
     parseLog,
     getDiagnostics: () => ({receivedLogs, trackedWarriors:effectState.size, trackedEffects:[...effectState.values()].reduce((n,v)=>n+v.effects.size,0), logKeys:[...observedLogKeys.entries()].sort((a,b)=>b[1]-a[1]).slice(0,25)}),
     getHealingCounters: () => [...healCounters.entries()].map(([id,v])=>({id,...v})),
-    getEffectDebug: () => ({version:'0.5.39',recentEffectLogs:[...recentEffectLogs],skillIds:[...observedSkillIds],turnActions:recentTurnLogs.slice(-15),actionCounts:[...lastActionMarkers],warriors:Object.values(state.warriors).map(w=>({id:w.id,name:w.name,team:w.team}))}),
+    getEffectDebug: () => ({version:'0.5.40',recentEffectLogs:[...recentEffectLogs],skillIds:[...observedSkillIds],turnActions:recentTurnLogs.slice(-15),actionCounts:[...lastActionMarkers],warriors:Object.values(state.warriors).map(w=>({id:w.id,name:w.name,team:w.team}))}),
     getTrackedEffects: () => [...effectState.entries()].map(([id,v]) => ({id, effects:[...v.effects.values()]})),
     getDisplayedEffects: () => Object.values(state.warriors).map(w => ({id:w.id, name:w.name, nativeCount:w.effects?.length || 0, displayed:displayEffects(w).map(e => e.friendlyName || e.name)})),
     getState: () => typeof structuredClone === "function" ? structuredClone(state) : JSON.parse(JSON.stringify(state)),
     open: () => { localStorage.setItem('fr_manager_th_visible','true'); if (!win) nativeWindow(); else win.show?.(); installControls(); render(); },
     close: () => { localStorage.setItem('fr_manager_th_visible','false'); win?.hide?.(); },
-    version: '0.5.39'
+    version: '0.5.40'
   };
   window.__FROST_REAPER_TITAN__ = api;
   window.FrostReaperTitan = api;
