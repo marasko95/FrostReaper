@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Frost Reaper - Menedzer dodatkow
 // @namespace    frost-reaper
-// @version      0.5.15
+// @version      0.5.16
 // @updateURL    https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @downloadURL  https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @description  Frost Reaper Manager z wbudowana Ulepszarka (jeden skrypt).
@@ -23,8 +23,8 @@
   const AUTO_F_PREFIX = 'fr_manager_auto_f_v1_';
   const AUTO_PANEL_PREFIX = 'fr_manager_auto_panel_visible_v1_';
   const AUTO_LEVEL_PREFIX = 'fr_manager_auto_x_level_range_v1_';
-  const AUTO_X_INTERVAL = 100;
-  const AUTO_X_COOLDOWN = 900;
+  const AUTO_X_INTERVAL = 200;
+  const AUTO_X_COOLDOWN = 2000;
   const AUTO_F_INTERVAL = 180;
   let autoXLastAttack = 0;
   let autoXLastTarget = '';
@@ -229,9 +229,36 @@
     if (!(members instanceof Map) || !members.size) return null;
     return new Set(Array.from(members.keys(), String));
   }
+  // Nie ponawiaj automatycznie niepotwierdzonego zadania ataku.
+  let autoXPending = false;
+  function autoXStop(reason){
+    autoXPending = false;
+    setAutoXEnabled(false);
+    syncAutoPanel();
+    console.warn('[FR AUTO X] Zatrzymano:', reason);
+  }
+  const autoXBlockText = /ogromnej ilości zarejestrowanych żądań ataku|zakaz rozpoczynania walk|zbyt duż[aeą] częstotliwoś[ćci] ataku/i;
+  const autoXObserver = new MutationObserver(records => {
+    if (!autoXEnabled()) return;
+    for (const record of records) {
+      const nodes = record.type === 'characterData' ? [record.target] : record.addedNodes;
+      for (const node of nodes) {
+        if (autoXBlockText.test(node.textContent || '')) {
+          autoXStop('Komunikat ograniczenia ataków');
+          return;
+        }
+      }
+    }
+  });
+  autoXObserver.observe(document.body || document.documentElement, {childList:true,subtree:true,characterData:true});
   function autoXTick(){
     try {
-      if (!autoXEnabled()) return;
+      if (!autoXEnabled()) { autoXPending = false; return; }
+      if (battleActive()) { autoXPending = false; return; }
+      if (autoXPending) {
+        if (Date.now() - autoXLastAttack >= 10000) autoXStop('Brak potwierdzenia walki');
+        return;
+      }
       const E = window.Engine;
       const hero = E?.hero?.d;
       if (!hero || E?.battle?.show || !E?.others?.getDrawableList || typeof E?.hero?.heroAtackRequest !== 'function') return;
@@ -264,6 +291,7 @@
       if (!latestParty || latestParty.has(id) || !eligible(latest) || autoXIsProtected(latest, hero, autoXRelationState()) || E.battle?.show) return;
       autoXLastAttack = now;
       autoXLastTarget = id;
+      autoXPending = true;
       E.hero.heroAtackRequest(latest.d.id, false);
     } catch (error) {
       console.warn('[Frost Reaper AUTO X] Blad skanowania:', error);
