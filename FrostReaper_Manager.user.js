@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Frost Reaper - Menedzer dodatkow
 // @namespace    frost-reaper
-// @version      0.5.25
+// @version      0.5.26
 // @updateURL    https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @downloadURL  https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @description  Frost Reaper Manager z wbudowana Ulepszarka (jeden skrypt).
@@ -1349,9 +1349,9 @@
     "title": "Sala Mroźnych Szeptów — Zorin"
   },
   "przejście władców mrozu": {
-    "label": "PWM",
-    "kind": "e2",
-    "title": "Przejście Władców Mrozu — Artenius, Furion, Zorin"
+    "label": "TH",
+    "kind": "tytan",
+    "title": "Przejście Władców Mrozu — Tanroth"
   },
   "sala mroźnych strzał": {
     "label": "FUR",
