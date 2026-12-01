@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Frost Reaper - Menedzer dodatkow
 // @namespace    frost-reaper
-// @version      0.5.14
+// @version      0.5.15
 // @updateURL    https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @downloadURL  https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @description  Frost Reaper Manager z wbudowana Ulepszarka (jeden skrypt).
@@ -23,7 +23,7 @@
   const AUTO_F_PREFIX = 'fr_manager_auto_f_v1_';
   const AUTO_PANEL_PREFIX = 'fr_manager_auto_panel_visible_v1_';
   const AUTO_LEVEL_PREFIX = 'fr_manager_auto_x_level_range_v1_';
-  const AUTO_X_INTERVAL = 50;
+  const AUTO_X_INTERVAL = 100;
   const AUTO_X_COOLDOWN = 900;
   const AUTO_F_INTERVAL = 180;
   let autoXLastAttack = 0;
