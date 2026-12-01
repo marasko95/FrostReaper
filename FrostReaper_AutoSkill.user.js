@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Frost Reaper - Auto Skill PvP
 // @namespace    https://autoskill-pvp.local/
-// @version      2.6.5
+// @version      2.6.6
 // @description  AutoSkill PvP — Frost Reaper Gothic Edition + Group Build
 // @match        https://*.margonem.pl/*
 // @match        https://*.margonem.com/*
@@ -522,7 +522,7 @@
       if(!visible){panel.style.display='none';return;}
       // Siatka plecaka ma 7 kolumn; pozycja ze screena w jednostkach slotu.
       const unit=r.width/7, size=unit*.96;
-      const left=r.left+unit*.03, top=r.top-unit*5.85;
+      const left=r.left-unit*.06, top=r.top-unit*5.55;
       Object.assign(asBadge.style,{left:left+'px',top:top+'px',width:size+'px',height:size+'px',fontSize:Math.max(9,size*.35)+'px'});
       asBadge.setAttribute('aria-pressed',String(config.enabled));
       asBadge.style.borderColor=config.enabled?'#c9a15b':'#68625a';
@@ -1405,7 +1405,7 @@
 
     save();
 
-    console.log("[AutoSkill PvP] Wersja 2.6.5 FROST REAPER załadowana.");
+    console.log("[AutoSkill PvP] Wersja 2.6.6 FROST REAPER załadowana.");
     console.log("[AutoSkill PvP] Nazwy zestawów:", getBuildNames());
     console.log("[AutoSkill PvP] Stan grupy:", getPartyInfo());
     console.log("[AutoSkill PvP] Build grupowy:", config.groupBuild);
