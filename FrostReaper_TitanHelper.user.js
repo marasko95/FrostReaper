@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Frost Reaper - TitanHelper module
 // @namespace    frost-reaper
-// @version      0.5.41
+// @version      0.5.42
 // @description  Niezależny moduł TitanHelper dla Frost Reaper (natywne okno Margonem).
 // @match        *://*.margonem.pl/*
 // @match        *://margonem.pl/*
@@ -144,66 +144,85 @@
 
   // Niezależne przesuwanie i trwały zapis pozycji, również po F5.
   function rememberWindowPosition(element, key) {
-    if (!element || element.dataset.frPersistentDrag === '1') return;
-    element.dataset.frPersistentDrag = '1';
+    if (!element || element.dataset.frPositionHook === '2') return;
+    element.dataset.frPositionHook = '2';
     let active = null;
-    const apply = (x,y) => {
-      const left=Math.max(0,Math.min(x,Math.max(0,innerWidth-80)));
-      const top=Math.max(0,Math.min(y,Math.max(0,innerHeight-40)));
-      for(const [k,v] of Object.entries({position:'fixed',left:left+'px',top:top+'px',right:'auto',bottom:'auto',transform:'none',margin:'0px'})) {
-        if(element.style.getPropertyValue(k)!==v || element.style.getPropertyPriority(k)!=='important') element.style.setProperty(k,v,'important');
-      }
+    const apply = (left, top) => {
+      const x = Math.max(0, Math.min(left, Math.max(0, innerWidth - 80)));
+      const y = Math.max(0, Math.min(top, Math.max(0, innerHeight - 40)));
+      element.style.setProperty('position', 'fixed', 'important');
+      element.style.setProperty('left', x + 'px', 'important');
+      element.style.setProperty('top', y + 'px', 'important');
+      element.style.setProperty('right', 'auto', 'important');
+      element.style.setProperty('bottom', 'auto', 'important');
+      element.style.setProperty('transform', 'none', 'important');
     };
-    let saved=null;
-    try {const p=JSON.parse(localStorage.getItem(key)||'null');
-      if(Number.isFinite(p?.left)&&Number.isFinite(p?.top))saved=p;
-    }catch(_){}
     const restore = () => {
-      if (!element.isConnected || active || !saved) return;
-      apply(saved.left, saved.top);
+      if (active || !element.isConnected || !element.getClientRects().length) return;
+      try {
+        const p = JSON.parse(localStorage.getItem(key) || 'null');
+        if (Number.isFinite(p?.left) && Number.isFinite(p?.top)) apply(p.left, p.top);
+      } catch (_) {}
     };
-    const guard = new MutationObserver(restore);
-    guard.observe(element, {attributes:true, attributeFilter:['style','class']});
-    window.addEventListener('resize', restore);
-    window.visualViewport?.addEventListener('resize', restore);
     restore();
     requestAnimationFrame(restore);
-    // Capture on window, before the game's own drag handlers. Do not rely on
-    // a guessed header selector (the native window may rebuild its header).
-    const blocked=t=>t?.closest?.('button,input,select,textarea,a,label,.collapse,.fr-native-gear,[data-fr-settings-toggle],#fr-th-body');
-    const start=e=>{
-      if(!element.isConnected || !element.contains(e.target) || blocked(e.target) || e.button!==0 || !e.isPrimary)return;
-      const r=element.getBoundingClientRect();
-      const body=element.querySelector('#fr-th-body');
-      if(body && e.clientY>=body.getBoundingClientRect().top)return;
-      active={id:e.pointerId,x:e.clientX,y:e.clientY,left:r.left,top:r.top,moved:false};
-      e.preventDefault();e.stopImmediatePropagation();
+    setTimeout(restore, 250);
+    setTimeout(restore, 1000);
+    window.addEventListener('resize', restore);
+    // Margonem po zmianie postaci / ponownym show() potrafi nadpisać left/top.
+    // Lekki watchdog jednego okna (bez MutationObserver całej gry).
+    // Odczytujemy pozycję z localStorage za każdym razem, więc Reset pozycji nadal działa.
+    const frPositionWatch = setInterval(() => {
+      if (!element.isConnected) { clearInterval(frPositionWatch); return; }
+      if (active || !element.getClientRects().length) return;
+      let p;
+      try { p = JSON.parse(localStorage.getItem(key) || 'null'); } catch (_) { return; }
+      if (!Number.isFinite(p?.left) || !Number.isFinite(p?.top)) return;
+      const r = element.getBoundingClientRect();
+      const maxX = Math.max(0, innerWidth - 80);
+      const maxY = Math.max(0, innerHeight - 40);
+      const x = Math.max(0, Math.min(p.left, maxX));
+      const y = Math.max(0, Math.min(p.top, maxY));
+      if (Math.abs(r.left - x) > 3 || Math.abs(r.top - y) > 3) apply(p.left, p.top);
+    }, 1200);
+    const header = [...element.querySelectorAll('.window-header,.header,.title,.window-title,.c-window-header,.name-window')]
+      .find(node => !node.closest('#fr-th-body')) || element;
+    header.style.setProperty('touch-action', 'none', 'important');
+    const blocked = target => target?.closest?.('button,input,select,textarea,a,label,.collapse,.fr-native-gear,#fr-th-body');
+    const start = (event, x, y, type) => {
+      if (blocked(event.target) || (event.button !== undefined && event.button !== 0)) return;
+      const rect = element.getBoundingClientRect();
+      active = {x,y,left:rect.left,top:rect.top,type};
+      event.preventDefault();
+      event.stopImmediatePropagation();
     };
-    const move=e=>{
-      if(!active||active.id!==e.pointerId)return;
-      const dx=e.clientX-active.x,dy=e.clientY-active.y;
-      if(!active.moved && Math.abs(dx)+Math.abs(dy)<3)return;
-      active.moved=true;
-      apply(active.left+dx,active.top+dy);
-      active.last={left:parseFloat(element.style.left),top:parseFloat(element.style.top)};
-      e.preventDefault();e.stopImmediatePropagation();
+    const move = (event, x, y, type) => {
+      if (!active || active.type !== type) return;
+      apply(active.left + x - active.x, active.top + y - active.y);
+      event.preventDefault();
+      event.stopImmediatePropagation();
     };
-    const finish=e=>{
-      if(!active||(e?.pointerId!==undefined&&e.pointerId!==active.id))return;
-      const last=active.last;
-      active=null;
-      if(last && Number.isFinite(last.left)&&Number.isFinite(last.top)){
-        saved=last;
-        try{localStorage.setItem(key,JSON.stringify(saved))}catch(_){}
-      }
-      restore();
+    const finish = type => {
+      if (!active || active.type !== type) return;
+      active = null;
+      if (!element.getClientRects().length) return;
+      const r = element.getBoundingClientRect();
+      const pos = {left:Math.round(r.left),top:Math.round(r.top)};
+      try { localStorage.setItem(key, JSON.stringify(pos)); } catch (_) {}
     };
-    window.addEventListener('pointerdown',start,true);
-    window.addEventListener('pointermove',move,true);
-    window.addEventListener('pointerup',finish,true);
-    window.addEventListener('pointercancel',finish,true);
-    window.addEventListener('blur',finish);
-
+    header.addEventListener('mousedown', e => start(e,e.clientX,e.clientY,'mouse'), true);
+    document.addEventListener('mousemove', e => move(e,e.clientX,e.clientY,'mouse'), true);
+    document.addEventListener('mouseup', () => finish('mouse'), true);
+    header.addEventListener('touchstart', e => {
+      if(e.touches.length===1)start(e,e.touches[0].clientX,e.touches[0].clientY,'touch');
+    }, {capture:true,passive:false});
+    document.addEventListener('touchmove', e => {
+      if(active?.type==='touch' && e.touches.length)
+        move(e,e.touches[0].clientX,e.touches[0].clientY,'touch');
+    }, {capture:true,passive:false});
+    document.addEventListener('touchend', () => finish('touch'), true);
+    document.addEventListener('touchcancel', () => finish('touch'), true);
+    window.addEventListener('blur', () => {finish('mouse');finish('touch');});
   }
 
   function nativeWindow() {
@@ -226,7 +245,7 @@
       manageOpacity: 3,
       closeable: false,
       manageCollapse: true,
-      draggable: false,
+      draggable: true,
       className: 'frost-reaper-window'
     });
     if (!win) return false;
@@ -671,13 +690,13 @@
     parseLog,
     getDiagnostics: () => ({receivedLogs, trackedWarriors:effectState.size, trackedEffects:[...effectState.values()].reduce((n,v)=>n+v.effects.size,0), logKeys:[...observedLogKeys.entries()].sort((a,b)=>b[1]-a[1]).slice(0,25)}),
     getHealingCounters: () => [...healCounters.entries()].map(([id,v])=>({id,...v})),
-    getEffectDebug: () => ({version:'0.5.41',recentEffectLogs:[...recentEffectLogs],skillIds:[...observedSkillIds],turnActions:recentTurnLogs.slice(-15),actionCounts:[...lastActionMarkers],warriors:Object.values(state.warriors).map(w=>({id:w.id,name:w.name,team:w.team}))}),
+    getEffectDebug: () => ({version:'0.5.42',recentEffectLogs:[...recentEffectLogs],skillIds:[...observedSkillIds],turnActions:recentTurnLogs.slice(-15),actionCounts:[...lastActionMarkers],warriors:Object.values(state.warriors).map(w=>({id:w.id,name:w.name,team:w.team}))}),
     getTrackedEffects: () => [...effectState.entries()].map(([id,v]) => ({id, effects:[...v.effects.values()]})),
     getDisplayedEffects: () => Object.values(state.warriors).map(w => ({id:w.id, name:w.name, nativeCount:w.effects?.length || 0, displayed:displayEffects(w).map(e => e.friendlyName || e.name)})),
     getState: () => typeof structuredClone === "function" ? structuredClone(state) : JSON.parse(JSON.stringify(state)),
     open: () => { localStorage.setItem('fr_manager_th_visible','true'); if (!win) nativeWindow(); else win.show?.(); installControls(); render(); },
     close: () => { localStorage.setItem('fr_manager_th_visible','false'); win?.hide?.(); },
-    version: '0.5.41'
+    version: '0.5.42'
   };
   window.__FROST_REAPER_TITAN__ = api;
   window.FrostReaperTitan = api;
