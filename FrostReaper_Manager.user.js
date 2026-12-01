@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Frost Reaper - Menedzer dodatkow
 // @namespace    frost-reaper
-// @version      0.5.18
+// @version      0.5.19
 // @updateURL    https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @downloadURL  https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @description  Frost Reaper Manager z wbudowana Ulepszarka (jeden skrypt).
@@ -14,7 +14,7 @@
   'use strict';
   if (window.__FROST_REAPER_MANAGER__) return;
   const KEY = 'fr_manager_settings';
-  let settings; try { settings = { settingsOpen:false, kcsSettingsOpen:false, addonsTab:'active', upgradeEnabled:true, ...JSON.parse(localStorage.getItem(KEY)||'{}') }; } catch (_) { settings = {settingsOpen:false,kcsSettingsOpen:false,addonsTab:'active',upgradeEnabled:true}; }
+  let settings; try { settings = { settingsOpen:false, kcsSettingsOpen:false, addonsTab:'active', upgradeEnabled:true,stoneLabelsEnabled:true, ...JSON.parse(localStorage.getItem(KEY)||'{}') }; } catch (_) { settings = {settingsOpen:false,kcsSettingsOpen:false,addonsTab:'active',upgradeEnabled:true,stoneLabelsEnabled:true}; }
   const save = () => localStorage.setItem(KEY,JSON.stringify(settings));
 
   // AUTO X / AUTO F: dwa niezalezne przelaczniki w malym panelu.
@@ -312,83 +312,1159 @@
   (document.head || document.documentElement).appendChild(autoPanelCss);
 
   // Podpisy kamieni: niezalezne od widocznosci KCS, domyslnie wylaczone.
-  const TELEPORT_SHORT_LABELS = Object.freeze({
-        'Źródło Narumi': 'MAZ',
-        'Krater Uwięzienia': 'TELL',
-        'Las Tropicieli': 'KOTO',
-        'Przeklęta Strażnica': 'SHAE',
-        'Schowek na Łupy': 'ZORG',
-        'Podmokła Dolina': 'WŁAD',
-        'Pieczara Kwiku': 'TYRT',
-        'Skalne Turnie': 'TOL',
-        'Stary Kupiecki Trakt': 'ALIAS',
-        'Mokra Grota': 'AGAR',
-        'Stare Wyrobisko': 'RAZIU',
-        'Lazurytowa Grota': 'KOB',
-        'Kopalnia Kapiącego Miodu': 'MATKA',
-        'Jaskinia Gnollich Szamanów': 'KOZUG',
-        'Kamienna Jaskinia': 'JOTUN',
-        'Głębokie Skałki': 'TOLE',
-        'Krypty Dusz Śniegu': 'LISZ',
-        'Erem Czarnego Słońca': 'GRAB',
-        'Firnowa Grota': 'STOPA',
-        'Świątynia Andarum': 'ZBROJ',
-        'Wylęgarnia Choukkerów': 'CHOUK',
-        'Kopalnia Margorii': 'NADZO',
-        'Margoria': 'MORTH',
-        'Zapomniany Święty Gaj': 'WIDMO',
-        'Grota Samotnych Dusz': 'OHYD',
-        'Kamienna Strażnica': 'GOPA',
-        'Zagrzybiałe Ścieżki': 'GNOM',
-        'Dolina Centaurów': 'CENT',
-        'Las Dziwów': 'KAMB',
-        'Podziemia Zniszczonej Wieży': 'JERT',
-        'Skalne Cmentarzysko': 'Ł.CZ',
-        'Piramida Pustynnego Władcy': 'OZIR',
-        'Opuszczony statek': 'KRAB',
-        'Wulkan Politraki': 'ARC',
-        'Ukryta Grota Morskich Diabłów': 'PIRAT',
-        'Kuźnia Worundriela': 'WOREK',
-        'Cenotaf Berserkerów': 'AMUNO',
-        'Mała Twierdza': 'FODUG',
-        'Lokum Złych Goblinów': 'GONS',
-        'Laboratorium Adariel': 'ADA',
-        'Grota Orczej Hordy': 'BUREK',
-        'Grota Orczych Szamanów': 'SHEBA',
-        'Nawiedzone Kazamaty': 'DWK',
-        'Sala Rady Orków': 'SK',
-        'Sala Królewska': 'GRUBA',
-        'Ogrza Kawerna': 'OGR',
-        'Drzewo Dusz': 'CHRYZ',
-        'Krypty Bezsennych': 'TORKA',
-        'Przysiółek Valmirów': 'BREH',
-        'Szlamowe Kanały': 'MYSZ',
-        'Przerażające Sypialnie': 'SADO',
-        'Tajemnicza Siedziba': 'SEKTA',
-        'Sale Rozdzierania': 'BERGA',
-        'Sala Tysiąca Świec': 'ZUF',
-        'Zalana Grota': 'FURB',
-        'Arachnitopia': 'P5',
-        'Ołtarz Pajęczej Bogini': 'MARLL',
-        'Gnijące Topielisko': 'ARYT',
-        'Jaszczurze Korytarze': 'MOCNY',
-        'Gardziel Podgnitych Mchów': 'FANG',
-        'Źródło Zakorzenionego Ludu': 'DENDR',
-        'Złota Góra': 'TOLY',
-        'Niecka Xiuh Atl': 'CIUT',
-        'Potępione Zamczysko': 'SYBA',
-        'Pustynne Katakumby - Komnata Gwałtownej Śmierci': 'CHOP',
-        'Grobowiec Seta': 'SET',
-        'Urwisko Vapora': 'TER',
-        'Świątynia Hebrehotha - sala ofiary': 'VERA',
-        'Świątynia Hebrehotha - sala czciciela': 'CHAE',
-        'Świątynia Hebrehotha - przedsionek': 'PUST',
-        'Drzewo Życia': 'NYMF',
-        'Sala Lodowej Magii': 'ART',
-        'Sala Mroźnych Strzał': 'FUR',
-        'Sala Mroźnych Szeptów': 'ZOR'
-    });
-  const labelLookup = new Map(Object.entries(TELEPORT_SHORT_LABELS).map(([map, label]) => [map.replace(/\s+/g, ' ').trim().toLowerCase(), label.slice(0,5)]));
+  const labelLookup = new Map(Object.entries({
+  "świątynia mzintlavy": {
+    "label": "MAMLA",
+    "kind": "kolos",
+    "title": "Świątynia Mzintlavy — Mamlambo"
+  },
+  "pradawne wzgórze przodków": {
+    "label": "MAMLA",
+    "kind": "kolos",
+    "title": "Pradawne Wzgórze Przodków — Mamlambo"
+  },
+  "pieczara szaleńców - sala regulusa mętnookiego": {
+    "label": "REGUL",
+    "kind": "kolos",
+    "title": "Pieczara szaleńców - sala Regulusa Mętnookiego — Regulus Mętnooki"
+  },
+  "pieczara szaleńców - przedsionek": {
+    "label": "REGUL",
+    "kind": "kolos",
+    "title": "Pieczara Szaleńców - przedsionek — Regulus Mętnooki"
+  },
+  "zmarzlina amaimona soplorękiego - sala": {
+    "label": "AMAIM",
+    "kind": "kolos",
+    "title": "Zmarzlina Amaimona Soplorękiego - sala — Amaimon Soploręki"
+  },
+  "zmarzlina amaimona soplorękiego - przedsionek": {
+    "label": "AMAIM",
+    "kind": "kolos",
+    "title": "Zmarzlina Amaimona Soplorękiego - przedsionek — Amaimon Soploręki"
+  },
+  "głębia przeklętych fal - sala": {
+    "label": "UMIBO",
+    "kind": "kolos",
+    "title": "Głębia Przeklętych Fal - sala — Umibozu"
+  },
+  "głębia przeklętych fal - przedsionek": {
+    "label": "UMIBO",
+    "kind": "kolos",
+    "title": "Głębia Przeklętych Fal - przedsionek — Umibozu"
+  },
+  "przepaść zadumy - sala": {
+    "label": "VASHK",
+    "kind": "kolos",
+    "title": "Przepaść Zadumy - sala — Vashkar"
+  },
+  "przepaść zadumy - przedsionek": {
+    "label": "VASHK",
+    "kind": "kolos",
+    "title": "Przepaść Zadumy - przedsionek — Vashkar"
+  },
+  "czeluść chimerycznej natury - sala": {
+    "label": "HYDRO",
+    "kind": "kolos",
+    "title": "Czeluść Chimerycznej Natury - sala — Hydrokora Chimeryczna"
+  },
+  "czeluść chimerycznej natury - przedsionek": {
+    "label": "HYDRO",
+    "kind": "kolos",
+    "title": "Czeluść Chimerycznej Natury - przedsionek — Hydrokora Chimeryczna"
+  },
+  "grobowiec przeklętego krakania - sala": {
+    "label": "LULUK",
+    "kind": "kolos",
+    "title": "Grobowiec Przeklętego Krakania - sala — Lulukav"
+  },
+  "grota przebiegłego tkacza": {
+    "label": "ARACH",
+    "kind": "kolos",
+    "title": "Grota Przebiegłego Tkacza — Arachin Podstępny"
+  },
+  "grota martwodrzewów - sala": {
+    "label": "REUZE",
+    "kind": "kolos",
+    "title": "Grota Martwodrzewów - sala — Reuzen"
+  },
+  "grota martwodrzewów - przedsionek": {
+    "label": "REUZE",
+    "kind": "kolos",
+    "title": "Grota Martwodrzewów - przedsionek — Reuzen"
+  },
+  "katakumby antycznego gniewu - sala": {
+    "label": "DRAK",
+    "kind": "kolos",
+    "title": "Katakumby Antycznego Gniewu - sala — Wernoradzki Drakolisz"
+  },
+  "katakumby antycznego gniewu - przedsionek": {
+    "label": "DRAK",
+    "kind": "kolos",
+    "title": "Katakumby Antycznego Gniewu - przedsionek — Wernoradzki Drakolisz"
+  },
+  "grota dzikiego kota": {
+    "label": "MUSHI",
+    "kind": "e2",
+    "title": "Grota Dzikiego Kota — Mushita"
+  },
+  "kryjówka dzikich kotów": {
+    "label": "MUSHI",
+    "kind": "e2",
+    "title": "Kryjówka Dzikich Kotów — Mushita"
+  },
+  "las tropicieli": {
+    "label": "KOTO",
+    "kind": "e2",
+    "title": "Las Tropicieli — Kotołak Tropiciel"
+  },
+  "dziewicza knieja": {
+    "label": "KOTO",
+    "kind": "e2",
+    "title": "Dziewicza Knieja — Kotołak Tropiciel"
+  },
+  "przeklęta strażnica - podziemia p.2 s.1": {
+    "label": "SHAE",
+    "kind": "e2",
+    "title": "Przeklęta Strażnica - podziemia p.2 s.1 — Shae Phu"
+  },
+  "przeklęta strażnica - podziemia p.1 s.1": {
+    "label": "SHAE",
+    "kind": "e2",
+    "title": "Przeklęta Strażnica - podziemia p.1 s.1 — Shae Phu"
+  },
+  "przeklęta strażnica - podziemia p.2 s.3": {
+    "label": "SHAE",
+    "kind": "e2",
+    "title": "Przeklęta Strażnica - podziemia p.2 s.3 — Shae Phu"
+  },
+  "przeklęta strażnica - podziemia p.2 s.2": {
+    "label": "SHAE",
+    "kind": "e2",
+    "title": "Przeklęta Strażnica - podziemia p.2 s.2 — Shae Phu"
+  },
+  "schowek na łupy": {
+    "label": "ZORG",
+    "kind": "e2",
+    "title": "Schowek na łupy — Zorg Jednooki Baron"
+  },
+  "pagórki łupieżców": {
+    "label": "ZORG",
+    "kind": "e2",
+    "title": "Pagórki Łupieżców — Zorg Jednooki Baron"
+  },
+  "podmokła dolina": {
+    "label": "WŁAD",
+    "kind": "e2",
+    "title": "Podmokła Dolina — Gobbos, Władca rzek"
+  },
+  "las goblinów": {
+    "label": "WŁAD",
+    "kind": "e2",
+    "title": "Las Goblinów — Władca rzek"
+  },
+  "jaskinia pogardy": {
+    "label": "GOBBO",
+    "kind": "e2",
+    "title": "Jaskinia Pogardy — Gobbos"
+  },
+  "pieczara kwiku - sala 2": {
+    "label": "TYRTA",
+    "kind": "e2",
+    "title": "Pieczara Kwiku - sala 2 — Tyrtajos"
+  },
+  "pieczara kwiku - sala 1": {
+    "label": "TYRTA",
+    "kind": "e2",
+    "title": "Pieczara Kwiku - sala 1 — Tyrtajos"
+  },
+  "stary kupiecki trakt": {
+    "label": "ALIAS",
+    "kind": "e2",
+    "title": "Stary Kupiecki Trakt — Szczęt alias Gładki"
+  },
+  "ciemnica szubrawców p.1 - sala 3": {
+    "label": "ALIAS",
+    "kind": "e2",
+    "title": "Ciemnica Szubrawców p.1 - sala 3 — Szczęt alias Gładki"
+  },
+  "skalne turnie": {
+    "label": "SHIMG",
+    "kind": "e2",
+    "title": "Skalne Turnie — Tollok Shimger"
+  },
+  "skarpiska tolloków": {
+    "label": "SHIMG",
+    "kind": "e2",
+    "title": "Skarpiska Tolloków — Tollok Shimger"
+  },
+  "stare wyrobisko p.3": {
+    "label": "RAZUG",
+    "kind": "e2",
+    "title": "Stare Wyrobisko p. 3 — Razuglag Oklash"
+  },
+  "stare wyrobisko p.4": {
+    "label": "RAZUG",
+    "kind": "e2",
+    "title": "Stare Wyrobisko p.4 — Razuglag Oklash"
+  },
+  "mokra grota p.2": {
+    "label": "AGAR",
+    "kind": "e2",
+    "title": "Mokra Grota p.2 — Agar"
+  },
+  "mokra grota": {
+    "label": "AGAR",
+    "kind": "e2",
+    "title": "Mokra Grota — Agar"
+  },
+  "lazurytowa grota p.4": {
+    "label": "FOVER",
+    "kind": "e2",
+    "title": "Lazurytowa Grota p.4 — Foverk Turrim"
+  },
+  "lazurytowa grota p.3": {
+    "label": "FOVER",
+    "kind": "e2",
+    "title": "Lazurytowa Grota p.3 — Foverk Turrim"
+  },
+  "kopalnia kapiącego miodu p.2 - sala owadziej matki": {
+    "label": "MATKA",
+    "kind": "e2",
+    "title": "Kopalnia Kapiącego Miodu p.2 - sala Owadziej Matki — Owadzia Matka"
+  },
+  "kopalnia kapiącego miodu p.2 - sala 1": {
+    "label": "MATKA",
+    "kind": "e2",
+    "title": "Kopalnia Kapiącego Miodu p.2 - sala 1 — Owadzia Matka"
+  },
+  "namiot vari krugera": {
+    "label": "VARI",
+    "kind": "e2",
+    "title": "Namiot Vari Krugera — Vari Kruger"
+  },
+  "wioska gnolli": {
+    "label": "VARI",
+    "kind": "e2",
+    "title": "Wioska Gnolli — Vari Kruger"
+  },
+  "jaskinia gnollich szamanów - komnata kozuga": {
+    "label": "FURRU",
+    "kind": "e2",
+    "title": "Jaskinia Gnollich Szamanów - Komnata Kozuga — Furruk Kozug"
+  },
+  "jaskinia gnollich szamanów p.3": {
+    "label": "FURRU",
+    "kind": "e2",
+    "title": "Jaskinia Gnollich Szamanów p.3 — Furruk Kozug"
+  },
+  "kamienna jaskinia - sala 3": {
+    "label": "JOTUN",
+    "kind": "e2",
+    "title": "Kamienna Jaskinia - sala 3 — Jotun"
+  },
+  "kamienna jaskinia - sala 1": {
+    "label": "JOTUN",
+    "kind": "e2",
+    "title": "Kamienna Jaskinia - sala 1 — Jotun"
+  },
+  "głębokie skałki p.3": {
+    "label": "ATAMA",
+    "kind": "e2",
+    "title": "Głębokie Skałki p.3 — Tollok Atamatu, Tollok Utumutu"
+  },
+  "głębokie skałki p.2": {
+    "label": "ATAMA",
+    "kind": "e2",
+    "title": "Głębokie Skałki p.2 — Tollok Atamatu"
+  },
+  "głębokie skałki p.4": {
+    "label": "UTUM",
+    "kind": "e2",
+    "title": "Głębokie Skałki p.4 — Tollok Utumutu"
+  },
+  "krypty dusz śniegu p.3 - komnata lisza": {
+    "label": "LISZ",
+    "kind": "e2",
+    "title": "Krypty Dusz Śniegu p.3 - komnata Lisza — Lisz"
+  },
+  "krypty dusz śniegu p.2": {
+    "label": "LISZ",
+    "kind": "e2",
+    "title": "Krypty Dusz Śniegu p.2 — Lisz"
+  },
+  "erem czarnego słońca p.5": {
+    "label": "GRABA",
+    "kind": "e2",
+    "title": "Erem Czarnego Słońca p.5 — Grabarz świątynny"
+  },
+  "erem czarnego słońca p.4 - sala 1": {
+    "label": "GRABA",
+    "kind": "e2",
+    "title": "Erem Czarnego Słońca p.4 - sala 1 — Grabarz świątynny"
+  },
+  "świątynia andarum - zbrojownia": {
+    "label": "PODŁY",
+    "kind": "e2",
+    "title": "Świątynia Andarum - zbrojownia — Podły zbrojmistrz"
+  },
+  "świątynia andarum - magazyn p.2": {
+    "label": "PODŁY",
+    "kind": "e2",
+    "title": "Świątynia Andarum - magazyn p.2 — Podły zbrojmistrz"
+  },
+  "firnowa grota p.2 s.1": {
+    "label": "WIELK",
+    "kind": "e2",
+    "title": "Firnowa Grota p.2 s.1 — Wielka Stopa"
+  },
+  "firnowa grota p.2": {
+    "label": "WIELK",
+    "kind": "e2",
+    "title": "Firnowa Grota p.2 — Wielka Stopa"
+  },
+  "wylęgarnia choukkerów p.1, wylęgarnia choukkerów p.3": {
+    "label": "CHOUK",
+    "kind": "e2",
+    "title": "Wylęgarnia Choukkerów p.1, Wylęgarnia Choukkerów p.3 — Choukker"
+  },
+  "kopalnia margorii": {
+    "label": "NADZO",
+    "kind": "e2",
+    "title": "Kopalnia Margorii — Nadzorczyni krasnoludów"
+  },
+  "labirynt margorii": {
+    "label": "NADZO",
+    "kind": "e2",
+    "title": "Labirynt Margorii — Nadzorczyni krasnoludów"
+  },
+  "margoria - sala królewska": {
+    "label": "MORTH",
+    "kind": "e2",
+    "title": "Margoria - Sala Królewska — Morthen"
+  },
+  "margoria": {
+    "label": "MORTH",
+    "kind": "e2",
+    "title": "Margoria — Morthen"
+  },
+  "grota samotnych dusz p.6": {
+    "label": "ŻELAZ",
+    "kind": "e2",
+    "title": "Grota Samotnych Dusz p.6 — Żelazoręki Ohydziarz"
+  },
+  "grota samotnych dusz p.5": {
+    "label": "ŻELAZ",
+    "kind": "e2",
+    "title": "Grota Samotnych Dusz p.5 — Żelazoręki Ohydziarz"
+  },
+  "zapomniany święty gaj p.3": {
+    "label": "LEŚNE",
+    "kind": "e2",
+    "title": "Zapomniany Święty Gaj p.3 — Leśne Widmo"
+  },
+  "zapomniany święty gaj p.2": {
+    "label": "LEŚNE",
+    "kind": "e2",
+    "title": "Zapomniany Święty Gaj p.2 — Leśne Widmo"
+  },
+  "kamienna strażnica - sanktuarium": {
+    "label": "GOPLA",
+    "kind": "e2",
+    "title": "Kamienna Strażnica - Sanktuarium — Goplana"
+  },
+  "zagrzybiałe ścieżki p.3": {
+    "label": "GNOM",
+    "kind": "e2",
+    "title": "Zagrzybiałe Ścieżki p.3 — Gnom Figlid"
+  },
+  "zagrzybiałe ścieżki p.2": {
+    "label": "GNOM",
+    "kind": "e2",
+    "title": "Zagrzybiałe Ścieżki p.2 — Gnom Figlid"
+  },
+  "dolina centaurów": {
+    "label": "CENT",
+    "kind": "e2",
+    "title": "Dolina Centaurów — Centaur Zyfryd"
+  },
+  "iglaste ścieżki": {
+    "label": "CENT",
+    "kind": "e2",
+    "title": "Iglaste Ścieżki — Centaur Zyfryd"
+  },
+  "namiot kambiona": {
+    "label": "KAMBI",
+    "kind": "e2",
+    "title": "Namiot Kambiona — Kambion"
+  },
+  "las dziwów": {
+    "label": "KAMBI",
+    "kind": "e2",
+    "title": "Las Dziwów — Kambion"
+  },
+  "podziemia zniszczonej wieży p.5": {
+    "label": "JERTE",
+    "kind": "e2",
+    "title": "Podziemia Zniszczonej Wieży p.5 — Jertek Moxos"
+  },
+  "podziemia zniszczonej wieży p.4": {
+    "label": "JERTE",
+    "kind": "e2",
+    "title": "Podziemia Zniszczonej Wieży p.4 — Jertek Moxos"
+  },
+  "zabłocona jama p.2 - sala duszącej stęchlizny": {
+    "label": "MIŁOŚ",
+    "kind": "e2",
+    "title": "Zabłocona Jama p.2 - Sala Duszącej Stęchlizny — Miłośnik łowców"
+  },
+  "zabłocona jama p.2 - sala 1": {
+    "label": "MIŁOŚ",
+    "kind": "e2",
+    "title": "Zabłocona Jama p.2 - sala 1 — Miłośnik łowców"
+  },
+  "zabłocona jama p.2 - sala błotnistych odmętów": {
+    "label": "MIŁOŚ",
+    "kind": "e2",
+    "title": "Zabłocona Jama p.2 - Sala Błotnistych Odmętów — Miłośnik rycerzy"
+  },
+  "zabłocona jama p.2 - sala 2": {
+    "label": "MIŁOŚ",
+    "kind": "e2",
+    "title": "Zabłocona Jama p.2 - sala 2 — Miłośnik rycerzy"
+  },
+  "zabłocona jama p.2 - sala magicznego błota": {
+    "label": "MIŁOŚ",
+    "kind": "e2",
+    "title": "Zabłocona Jama p.2 - Sala Magicznego Błota — Miłośnik magii"
+  },
+  "zabłocona jama p.2 - sala 3": {
+    "label": "MIŁOŚ",
+    "kind": "e2",
+    "title": "Zabłocona Jama p.2 - sala 3 — Miłośnik magii"
+  },
+  "skalne cmentarzysko p.4": {
+    "label": "ŁOWCA",
+    "kind": "e2",
+    "title": "Skalne Cmentarzysko p.4 — Łowca Czaszek"
+  },
+  "skalne cmentarzysko p.3": {
+    "label": "ŁOWCA",
+    "kind": "e2",
+    "title": "Skalne Cmentarzysko p.3 — Łowca Czaszek"
+  },
+  "piramida pustynnego władcy p.3": {
+    "label": "OZIRU",
+    "kind": "e2",
+    "title": "Piramida Pustynnego Władcy p.3 — Ozirus Władca Hieroglifów"
+  },
+  "piramida pustynnego władcy p.2": {
+    "label": "OZIRU",
+    "kind": "e2",
+    "title": "Piramida Pustynnego Władcy p.2 — Ozirus Władca Hieroglifów"
+  },
+  "jama morskiej macki p.1 - sala 3": {
+    "label": "MORSK",
+    "kind": "e2",
+    "title": "Jama Morskiej Macki p.1 - sala 3 — Morski potwór"
+  },
+  "jama morskiej macki p.1 - sala 2": {
+    "label": "MORSK",
+    "kind": "e2",
+    "title": "Jama Morskiej Macki p.1 - sala 2 — Morski potwór"
+  },
+  "wyspa rem": {
+    "label": "KRAB",
+    "kind": "e2",
+    "title": "Wyspa Rem — Krab pustelnik"
+  },
+  "kapitan fork la rush": {
+    "label": "KRAB",
+    "kind": "e2",
+    "title": "Kapitan Fork la Rush — Krab pustelnik"
+  },
+  "opuszczony statek - pokład pod rufą": {
+    "label": "KRAB",
+    "kind": "e2",
+    "title": "Opuszczony statek - pokład pod rufą — Krab pustelnik"
+  },
+  "twierdza rogogłowych - sala byka": {
+    "label": "BORGO",
+    "kind": "e2",
+    "title": "Twierdza Rogogłowych - Sala Byka — Borgoros Garamir III"
+  },
+  "wyspa ingotia": {
+    "label": "BORGO",
+    "kind": "e2",
+    "title": "Wyspa Ingotia — Borgoros Garamir III"
+  },
+  "piaskowa pułapka - grota piaskowej śmierci": {
+    "label": "STWOR",
+    "kind": "e2",
+    "title": "Piaskowa Pułapka - Grota Piaskowej Śmierci — Stworzyciel"
+  },
+  "piaskowa pułapka p.1 - sala 2": {
+    "label": "STWOR",
+    "kind": "e2",
+    "title": "Piaskowa Pułapka p.1 - sala 2 — Stworzyciel"
+  },
+  "wulkan politraki p.1 - sala 3": {
+    "label": "IFRYT",
+    "kind": "e2",
+    "title": "Wulkan Politraki p.1 - sala 3 — Ifryt"
+  },
+  "wulkan politraki p.2 - sala 2": {
+    "label": "IFRYT",
+    "kind": "e2",
+    "title": "Wulkan Politraki p.2 - sala 2 — Ifryt"
+  },
+  "ukryta grota morskich diabłów - skarbiec": {
+    "label": "HENRY",
+    "kind": "e2",
+    "title": "Ukryta Grota Morskich Diabłów - skarbiec — Henry Kaprawe Oko"
+  },
+  "ukryta grota morskich diabłów": {
+    "label": "UGMD",
+    "kind": "e2",
+    "title": "Ukryta Grota Morskich Diabłów — Helga Opiekunka Rumu, Henry Kaprawe Oko, Młody Jack Truciciel"
+  },
+  "ukryta grota morskich diabłów - siedziba": {
+    "label": "HELGA",
+    "kind": "e2",
+    "title": "Ukryta Grota Morskich Diabłów - siedziba — Helga Opiekunka Rumu"
+  },
+  "ukryta grota morskich diabłów - magazyn": {
+    "label": "MŁODY",
+    "kind": "e2",
+    "title": "Ukryta Grota Morskich Diabłów - Magazyn — Młody Jack Truciciel"
+  },
+  "piaszczysta grota p.1 - sala 2": {
+    "label": "EOL",
+    "kind": "e2",
+    "title": "Piaszczysta Grota p.1 - sala 2 — Eol"
+  },
+  "piaszczysta grota p.1 - sala 1": {
+    "label": "EOL",
+    "kind": "e2",
+    "title": "Piaszczysta Grota p.1 - sala 1 — Eol"
+  },
+  "kopalnia żółtego kruszcu p.2 - sala 2": {
+    "label": "GRUBB",
+    "kind": "e2",
+    "title": "Kopalnia Żółtego Kruszcu p.2 - sala 2 — Grubber Ochlaj"
+  },
+  "kopalnia żółtego kruszcu p.2 - sala 1": {
+    "label": "GRUBB",
+    "kind": "e2",
+    "title": "Kopalnia Żółtego Kruszcu p.2 - sala 1 — Grubber Ochlaj"
+  },
+  "kuźnia worundriela - komnata żaru": {
+    "label": "MISTR",
+    "kind": "e2",
+    "title": "Kuźnia Worundriela - Komnata Żaru — Mistrz Worundriel"
+  },
+  "kuźnia worundriela p.3": {
+    "label": "MISTR",
+    "kind": "e2",
+    "title": "Kuźnia Worundriela p.3 — Mistrz Worundriel"
+  },
+  "chata wójta fistuły p.1": {
+    "label": "WÓJT",
+    "kind": "e2",
+    "title": "Chata wójta Fistuły p.1 — Wójt Fistuła"
+  },
+  "chata wójta fistuły": {
+    "label": "WÓJT",
+    "kind": "e2",
+    "title": "Chata wójta Fistuły — Wójt Fistuła"
+  },
+  "chata teściowej": {
+    "label": "TEŚCI",
+    "kind": "e2",
+    "title": "Chata Teściowej — Teściowa Rumcajsa"
+  },
+  "babi wzgórek": {
+    "label": "TEŚCI",
+    "kind": "e2",
+    "title": "Babi Wzgórek — Teściowa Rumcajsa"
+  },
+  "cenotaf berserkerów p.1 - sala 2": {
+    "label": "BERSE",
+    "kind": "e2",
+    "title": "Cenotaf Berserkerów p.1 - sala 2 — Berserker Amuno"
+  },
+  "cenotaf berserkerów p.1 - sala 1": {
+    "label": "BERSE",
+    "kind": "e2",
+    "title": "Cenotaf Berserkerów p.1 - sala 1 — Berserker Amuno"
+  },
+  "mała twierdza - sala główna": {
+    "label": "FODUG",
+    "kind": "e2",
+    "title": "Mała Twierdza - sala główna — Fodug Zolash"
+  },
+  "mała twierdza - sala wejściowa": {
+    "label": "FODUG",
+    "kind": "e2",
+    "title": "Mała Twierdza - sala wejściowa — Fodug Zolash"
+  },
+  "lokum złych goblinów - warsztat": {
+    "label": "GOONS",
+    "kind": "e2",
+    "title": "Lokum Złych Goblinów - warsztat — Goons Asterus"
+  },
+  "lokum złych goblinów p.2 - sala 2": {
+    "label": "GOONS",
+    "kind": "e2",
+    "title": "Lokum Złych Goblinów p.2 - sala 2 — Goons Asterus"
+  },
+  "laboratorium adariel": {
+    "label": "ADA",
+    "kind": "e2",
+    "title": "Laboratorium Adariel — Adariel"
+  },
+  "grota orczych szamanów p.3 s.1": {
+    "label": "SHEBA",
+    "kind": "e2",
+    "title": "Grota Orczych Szamanów p.3 s.1 — Sheba Orcza Szamanka"
+  },
+  "grota orczych szamanów p.1 s.1": {
+    "label": "SHEBA",
+    "kind": "e2",
+    "title": "Grota Orczych Szamanów p.1 s.1 — Sheba Orcza Szamanka"
+  },
+  "grota orczej hordy p.2 s.3": {
+    "label": "BURKO",
+    "kind": "e2",
+    "title": "Grota Orczej Hordy p.2 s.3 — Burkog Lorulk"
+  },
+  "grota orczej hordy p.2 s.2": {
+    "label": "BURKO",
+    "kind": "e2",
+    "title": "Grota Orczej Hordy p.2 s.2 — Burkog Lorulk"
+  },
+  "nawiedzone kazamaty p.4": {
+    "label": "DUCH",
+    "kind": "e2",
+    "title": "Nawiedzone Kazamaty p.4 — Duch Władcy Klanów"
+  },
+  "nawiedzone kazamaty p.3 s.2": {
+    "label": "DUCH",
+    "kind": "e2",
+    "title": "Nawiedzone Kazamaty p.3 s.2 — Duch Władcy Klanów"
+  },
+  "sala rady orków": {
+    "label": "SRO",
+    "kind": "e2",
+    "title": "Sala Rady Orków — Bragarth Myśliwy Dusz, Fursharag Pożeracz Umysłów, Lusgrathera Królowa Pramatka, Ziuggrael Strażnik Królowej"
+  },
+  "sala dowódcy orków": {
+    "label": "SDO",
+    "kind": "e2",
+    "title": "Sala Dowódcy Orków — Bragarth Myśliwy Dusz, Fursharag Pożeracz Umysłów, Ziuggrael Strażnik Królowej"
+  },
+  "kryształowa grota - sala smutku": {
+    "label": "KRÓLO",
+    "kind": "e2",
+    "title": "Kryształowa Grota - Sala Smutku — Królowa Śniegu"
+  },
+  "kryształowa grota p.2 - sala 1": {
+    "label": "KRÓLO",
+    "kind": "e2",
+    "title": "Kryształowa Grota p.2 - sala 1 — Królowa Śniegu"
+  },
+  "sala królewska": {
+    "label": "GRUBA",
+    "kind": "e2",
+    "title": "Sala Królewska — Lusgrathera Królowa Pramatka"
+  },
+  "drzewo dusz p.2": {
+    "label": "DD",
+    "kind": "e2",
+    "title": "Drzewo Dusz p.2 — Cantedewia, Chryzoprenia, Wrzosera"
+  },
+  "drzewo dusz p.1": {
+    "label": "DD",
+    "kind": "e2",
+    "title": "Drzewo Dusz p.1 — Cantedewia, Chryzoprenia, Wrzosera"
+  },
+  "ogrza kawerna p.4": {
+    "label": "OGR",
+    "kind": "e2",
+    "title": "Ogrza Kawerna p.4 — Ogr Stalowy Pazur"
+  },
+  "ogrza kawerna p.3": {
+    "label": "OGR",
+    "kind": "e2",
+    "title": "Ogrza Kawerna p.3 — Ogr Stalowy Pazur"
+  },
+  "krypty bezsennych p.3": {
+    "label": "TORUN",
+    "kind": "e2",
+    "title": "Krypty Bezsennych p.3 — Torunia Ankelwald"
+  },
+  "krypty bezsennych p.2 s.1": {
+    "label": "TORUN",
+    "kind": "e2",
+    "title": "Krypty Bezsennych p.2 s.1 — Torunia Ankelwald"
+  },
+  "skarpa trzech słów": {
+    "label": "PIĘKN",
+    "kind": "e2",
+    "title": "Skarpa Trzech Słów — Pięknotka Mięsożerna"
+  },
+  "głuchy las": {
+    "label": "PIĘKN",
+    "kind": "e2",
+    "title": "Głuchy Las — Pięknotka Mięsożerna"
+  },
+  "przysiółek valmirów": {
+    "label": "BREH",
+    "kind": "e2",
+    "title": "Przysiółek Valmirów — Breheret Żelazny Łeb"
+  },
+  "szczerba samobójców": {
+    "label": "BREH",
+    "kind": "e2",
+    "title": "Szczerba Samobójców — Breheret Żelazny Łeb"
+  },
+  "starodrzew przedwiecznych p.2": {
+    "label": "CERAS",
+    "kind": "e2",
+    "title": "Starodrzew Przedwiecznych p.2 — Cerasus"
+  },
+  "starodrzew przedwiecznych p.1": {
+    "label": "CERAS",
+    "kind": "e2",
+    "title": "Starodrzew Przedwiecznych p.1 — Cerasus"
+  },
+  "szlamowe kanały p.2 - sala 3": {
+    "label": "MYSIU",
+    "kind": "e2",
+    "title": "Szlamowe Kanały p.2 - sala 3 — Mysiur Myświórowy Król"
+  },
+  "szlamowe kanały p.2 - sala 1": {
+    "label": "MYSIU",
+    "kind": "e2",
+    "title": "Szlamowe Kanały p.2 - sala 1 — Mysiur Myświórowy Król"
+  },
+  "przerażające sypialnie": {
+    "label": "SADO",
+    "kind": "e2",
+    "title": "Przerażające Sypialnie — Sadolia Nadzorczyni Hurys"
+  },
+  "przedsionek kultu": {
+    "label": "SADO",
+    "kind": "e2",
+    "title": "Przedsionek Kultu — Sadolia Nadzorczyni Hurys"
+  },
+  "sale rozdzierania": {
+    "label": "BERGA",
+    "kind": "e2",
+    "title": "Sale Rozdzierania — Bergermona Krwawa Hrabina"
+  },
+  "lochy kultu": {
+    "label": "BERGA",
+    "kind": "e2",
+    "title": "Lochy Kultu — Bergermona Krwawa Hrabina"
+  },
+  "sala skaryfikacji grzeszników": {
+    "label": "SATAN",
+    "kind": "e2",
+    "title": "Sala Skaryfikacji Grzeszników — Sataniel Skrytobójca"
+  },
+  "przejście oczyszczenia": {
+    "label": "SATAN",
+    "kind": "e2",
+    "title": "Przejście Oczyszczenia — Sataniel Skrytobójca"
+  },
+  "tajemnicza siedziba": {
+    "label": "TS",
+    "kind": "e2",
+    "title": "Tajemnicza Siedziba — Annaniel Wysysacz Marzeń, Gothardus Kolekcjoner Głów"
+  },
+  "mroczne komnaty": {
+    "label": "MK",
+    "kind": "e2",
+    "title": "Mroczne Komnaty — Annaniel Wysysacz Marzeń, Gothardus Kolekcjoner Głów"
+  },
+  "sala tysiąca świec": {
+    "label": "ZUF",
+    "kind": "e2",
+    "title": "Sala Tysiąca Świec — Zufulus Smakosz Serc"
+  },
+  "sala spowiedzi konających": {
+    "label": "ZUF",
+    "kind": "e2",
+    "title": "Sala Spowiedzi Konających — Zufulus Smakosz Serc"
+  },
+  "zalana grota": {
+    "label": "FURB",
+    "kind": "e2",
+    "title": "Zalana Grota — Czempion Furboli"
+  },
+  "dolina gniewu": {
+    "label": "FURB",
+    "kind": "e2",
+    "title": "Dolina Gniewu — Czempion Furboli"
+  },
+  "arachnitopia p.6": {
+    "label": "ARACH",
+    "kind": "e2",
+    "title": "Arachnitopia p.6 — Arachniregina Colosseus"
+  },
+  "arachnitopia p.5": {
+    "label": "ARACH",
+    "kind": "e2",
+    "title": "Arachnitopia p.5 — Arachniregina Colosseus"
+  },
+  "erem aldiphrina": {
+    "label": "AL'DI",
+    "kind": "e2",
+    "title": "Erem Aldiphrina — Al'diphrin Ilythirahel"
+  },
+  "porzucone noiridum p.3 - sala 3": {
+    "label": "AL'DI",
+    "kind": "e2",
+    "title": "Porzucone Noiridum p.3 - sala 3 — Al'diphrin Ilythirahel"
+  },
+  "ołtarz pajęczej bogini": {
+    "label": "MARLL",
+    "kind": "e2",
+    "title": "Ołtarz Pajęczej Bogini — Marlloth Malignitas"
+  },
+  "zamierzchłe arterie p.2 - sala 1": {
+    "label": "MARLL",
+    "kind": "e2",
+    "title": "Zamierzchłe Arterie p.2 - sala 1 — Marlloth Malignitas"
+  },
+  "gnijące topielisko": {
+    "label": "ARYT",
+    "kind": "e2",
+    "title": "Gnijące Topielisko — Arytodam olbrzymi"
+  },
+  "grząska ziemia": {
+    "label": "ARYT",
+    "kind": "e2",
+    "title": "Grząska Ziemia — Arytodam olbrzymi"
+  },
+  "jaszczurze korytarze p.2 - sala 5": {
+    "label": "MOCNY",
+    "kind": "e2",
+    "title": "Jaszczurze Korytarze p.2 - sala 5 — Mocny Maddoks"
+  },
+  "jaszczurze korytarze p.2 - sala 4": {
+    "label": "MOCNY",
+    "kind": "e2",
+    "title": "Jaszczurze Korytarze p.2 - sala 4 — Mocny Maddoks"
+  },
+  "gardziel podgnitych mchów p.3": {
+    "label": "FANGA",
+    "kind": "e2",
+    "title": "Gardziel Podgnitych Mchów p.3 — Fangaj"
+  },
+  "gardziel podgnitych mchów p.2": {
+    "label": "FANGA",
+    "kind": "e2",
+    "title": "Gardziel Podgnitych Mchów p.2 — Fangaj"
+  },
+  "nocna pustelnia p.2": {
+    "label": "NP",
+    "kind": "e2",
+    "title": "Nocna Pustelnia p.2 — Luna, Noumenia"
+  },
+  "nocna pustelnia p.1": {
+    "label": "NP",
+    "kind": "e2",
+    "title": "Nocna Pustelnia p.1 — Luna, Noumenia"
+  },
+  "źródło zakorzenionego ludu": {
+    "label": "DENDR",
+    "kind": "e2",
+    "title": "Źródło Zakorzenionego Ludu — Dendroculus"
+  },
+  "jaskinia korzennego czaru p.1 - sala 1": {
+    "label": "DENDR",
+    "kind": "e2",
+    "title": "Jaskinia Korzennego Czaru p.1 - sala 1 — Dendroculus"
+  },
+  "krzaczasta grota - sala główna": {
+    "label": "SILVA",
+    "kind": "e2",
+    "title": "Krzaczasta Grota - sala główna — Silvanasus"
+  },
+  "krzaczasta grota - korytarz": {
+    "label": "SILVA",
+    "kind": "e2",
+    "title": "Krzaczasta Grota - korytarz — Silvanasus"
+  },
+  "złota góra p.3 - sala 2": {
+    "label": "TOLYP",
+    "kind": "e2",
+    "title": "Złota Góra p.3 - sala 2 — Tolypeutes"
+  },
+  "złota góra p.2 - sala 4": {
+    "label": "TOLYP",
+    "kind": "e2",
+    "title": "Złota Góra p.2 - sala 4 — Tolypeutes"
+  },
+  "chantli cuaitla citlalina": {
+    "label": "CUAIT",
+    "kind": "e2",
+    "title": "Chantli Cuaitla Citlalina — Cuaitl Citlalin"
+  },
+  "niecka xiuh atl": {
+    "label": "CUAIT",
+    "kind": "e2",
+    "title": "Niecka Xiuh Atl — Cuaitl Citlalin"
+  },
+  "zachodni mictlan p.9": {
+    "label": "YAOTL",
+    "kind": "e2",
+    "title": "Zachodni Mictlan p.9 — Yaotl"
+  },
+  "zachodni mictlan p.8": {
+    "label": "YAOTL",
+    "kind": "e2",
+    "title": "Zachodni Mictlan p.8 — Yaotl"
+  },
+  "wschodni mictlan p.9": {
+    "label": "QUETZ",
+    "kind": "e2",
+    "title": "Wschodni Mictlan p.9 — Quetzalcoatl"
+  },
+  "wschodni mictlan p.8": {
+    "label": "QUETZ",
+    "kind": "e2",
+    "title": "Wschodni Mictlan p.8 — Quetzalcoatl"
+  },
+  "siedlisko przyjemnej woni - źródło": {
+    "label": "WABIC",
+    "kind": "e2",
+    "title": "Siedlisko Przyjemnej Woni - źródło — Wabicielka"
+  },
+  "siedlisko przyjemnej woni": {
+    "label": "WABIC",
+    "kind": "e2",
+    "title": "Siedlisko Przyjemnej Woni — Wabicielka"
+  },
+  "potępione zamczysko - pracownia": {
+    "label": "POGAR",
+    "kind": "e2",
+    "title": "Potępione Zamczysko - pracownia — Pogardliwa Sybilla"
+  },
+  "potępione zamczysko - sala ofiarna": {
+    "label": "POGAR",
+    "kind": "e2",
+    "title": "Potępione Zamczysko - sala ofiarna — Pogardliwa Sybilla"
+  },
+  "krater uwięzienia": {
+    "label": "TELL",
+    "kind": "e2",
+    "title": "Krater Uwięzienia — Wysłannik Tellarów"
+  },
+  "las monolitów": {
+    "label": "TELL",
+    "kind": "e2",
+    "title": "Las Monolitów — Wysłannik Tellarów"
+  },
+  "szepczące wyrwy p.3": {
+    "label": "FOVOS",
+    "kind": "e2",
+    "title": "Szepczące Wyrwy p.3 — Fovos"
+  },
+  "szepczące wyrwy p.2 - sala 5": {
+    "label": "FOVOS",
+    "kind": "e2",
+    "title": "Szepczące Wyrwy p.2 - sala 5 — Fovos"
+  },
+  "pustynne katakumby - komnata gwałtownej śmierci": {
+    "label": "CHOP",
+    "kind": "e2",
+    "title": "Pustynne Katakumby - Komnata Gwałtownej Śmierci — Chopesz"
+  },
+  "pustynne katakumby - sala 5": {
+    "label": "CHOP",
+    "kind": "e2",
+    "title": "Pustynne Katakumby - sala 5 — Chopesz"
+  },
+  "pustynne katakumby - grobowiec seta": {
+    "label": "NEFER",
+    "kind": "e2",
+    "title": "Pustynne Katakumby - Grobowiec Seta — Neferkar Set"
+  },
+  "pustynne katakumby - komnata poległych legionistów": {
+    "label": "NEFER",
+    "kind": "e2",
+    "title": "Pustynne Katakumby - Komnata Poległych Legionistów — Neferkar Set"
+  },
+  "świątynia hebrehotha - sala czciciela": {
+    "label": "CHAE",
+    "kind": "e2",
+    "title": "Świątynia Hebrehotha - sala czciciela — Chaegd Agnrakh"
+  },
+  "świątynia hebrehotha - sala ofiary": {
+    "label": "VERA",
+    "kind": "e2",
+    "title": "Świątynia Hebrehotha - sala ofiary — Chaegd Agnrakh, Vaenra Charkhaam"
+  },
+  "świątynia hebrehotha - przedsionek": {
+    "label": "VERA",
+    "kind": "e2",
+    "title": "Świątynia Hebrehotha - przedsionek — Vaenra Charkhaam"
+  },
+  "urwisko vapora": {
+    "label": "TER",
+    "kind": "e2",
+    "title": "Urwisko Vapora — Terrozaur"
+  },
+  "smocze skalisko": {
+    "label": "TER",
+    "kind": "e2",
+    "title": "Smocze Skalisko — Terrozaur"
+  },
+  "źródło narumi": {
+    "label": "MAZ",
+    "kind": "e2",
+    "title": "Źródło Narumi — Mazurnik Przybrzeżny"
+  },
+  "uroczysko wodnika": {
+    "label": "MAZ",
+    "kind": "e2",
+    "title": "Uroczysko Wodnika — Mazurnik Przybrzeżny"
+  },
+  "drzewo życia p.3": {
+    "label": "NYMPH",
+    "kind": "e2",
+    "title": "Drzewo życia p.3 — Nymphemonia"
+  },
+  "drzewo życia p.2": {
+    "label": "NYMPH",
+    "kind": "e2",
+    "title": "Drzewo życia p.2 — Nymphemonia"
+  },
+  "sala mroźnych szeptów": {
+    "label": "ZOR",
+    "kind": "e2",
+    "title": "Sala Mroźnych Szeptów — Zorin"
+  },
+  "przejście władców mrozu": {
+    "label": "PWM",
+    "kind": "e2",
+    "title": "Przejście Władców Mrozu — Artenius, Furion, Zorin"
+  },
+  "sala mroźnych strzał": {
+    "label": "FUR",
+    "kind": "e2",
+    "title": "Sala Mroźnych Strzał — Furion"
+  },
+  "sala lodowej magii": {
+    "label": "ART",
+    "kind": "e2",
+    "title": "Sala Lodowej Magii — Artenius"
+  },
+  "migotliwa pieczara": {
+    "label": "ORL",
+    "kind": "tytan",
+    "title": "Migotliwa Pieczara — Dziewicza Orlica"
+  },
+  "mroczna pieczara p.0": {
+    "label": "ORL",
+    "kind": "tytan",
+    "title": "Mroczna Pieczara p.0 — Dziewicza Orlica"
+  },
+  "grota caerbannoga - leże bestii": {
+    "label": "KRÓL",
+    "kind": "tytan",
+    "title": "Grota Caerbannoga - leże bestii — Zabójczy Królik"
+  },
+  "grota caerbannoga": {
+    "label": "KRÓL",
+    "kind": "tytan",
+    "title": "Grota Caerbannoga — Zabójczy Królik"
+  },
+  "bandyckie chowisko - skarbiec": {
+    "label": "BAUL",
+    "kind": "tytan",
+    "title": "Bandyckie Chowisko - skarbiec — Renegat Baulus"
+  },
+  "bandyckie chowisko": {
+    "label": "BAUL",
+    "kind": "tytan",
+    "title": "Bandyckie Chowisko — Renegat Baulus"
+  },
+  "wulkan politraki - piekielne czeluście": {
+    "label": "ARCY",
+    "kind": "tytan",
+    "title": "Wulkan Politraki - Piekielne Czeluście — Piekielny Arcymag"
+  },
+  "wulkan politraki - przedsionek": {
+    "label": "ARCY",
+    "kind": "tytan",
+    "title": "Wulkan Politraki - przedsionek — Piekielny Arcymag"
+  },
+  "goblińskie lokum - siedziba": {
+    "label": "VERSU",
+    "kind": "tytan",
+    "title": "Goblińskie lokum - siedziba — Versus Zoons"
+  },
+  "źródło wspomnień": {
+    "label": "ŁOWCZ",
+    "kind": "tytan",
+    "title": "Źródło Wspomnień — Łowczyni Wspomnień"
+  },
+  "jaskinia ulotnych wspomnień": {
+    "label": "ŁOWCZ",
+    "kind": "tytan",
+    "title": "Jaskinia Ulotnych Wspomnień — Łowczyni Wspomnień"
+  },
+  "komnata krwawych obrzędów": {
+    "label": "PRZYZ",
+    "kind": "tytan",
+    "title": "Komnata Krwawych Obrzędów — Przyzywacz Demonów"
+  },
+  "więzienie demonów": {
+    "label": "PRZYZ",
+    "kind": "tytan",
+    "title": "Więzienie Demonów — Przyzywacz Demonów"
+  },
+  "nora jaszczurzych koszmarów - źródło": {
+    "label": "MADDO",
+    "kind": "tytan",
+    "title": "Nora Jaszczurzych Koszmarów - źródło — Maddok Magua"
+  },
+  "nora jaszczurzych koszmarów p.1 - sala 2": {
+    "label": "MADDO",
+    "kind": "tytan",
+    "title": "Nora Jaszczurzych Koszmarów p.1 - sala 2 — Maddok Magua"
+  },
+  "teotihuacan": {
+    "label": "TEZCA",
+    "kind": "tytan",
+    "title": "Teotihuacan — Tezcatlipoca"
+  },
+  "teotihuacan - przedsionek": {
+    "label": "TEZCA",
+    "kind": "tytan",
+    "title": "Teotihuacan - przedsionek — Tezcatlipoca"
+  },
+  "sala zrujnowanej świątyni": {
+    "label": "BARBA",
+    "kind": "tytan",
+    "title": "Sala Zrujnowanej Świątyni — Barbatos Smoczy Strażnik"
+  },
+  "sekretne przejście kapłanów": {
+    "label": "BARBA",
+    "kind": "tytan",
+    "title": "Sekretne Przejście Kapłanów — Barbatos Smoczy Strażnik"
+  },
+  "sala tronowa": {
+    "label": "TANRO",
+    "kind": "tytan",
+    "title": "Sala Tronowa — Tanroth"
+  }
+}));
+  const normalizeStoneMap = x => x.toLowerCase().trim().replace(/\b([ps])\.?\s*(\d+)/g,"$1.$2").replace(/\s+/g," ").replace(/\.$/,"");
   const managedStoneLabels = new Set();
   function clearStoneLabels(){
     for (const item of managedStoneLabels) item.querySelector?.(':scope > .fr-manager-stone-label')?.remove();
@@ -418,14 +1494,15 @@
       const item = candidate.closest('.inventory-item,[class*="item-id-"],[data-item-id]') || candidate;
       if (seen.has(item) || item.closest('#e2-teleport-slot')) continue;
       seen.add(item);
-      const label = labelLookup.get(getStoneMap(item));
+      const label = labelLookup.get(normalizeStoneMap(getStoneMap(item)));
       const own = item.querySelector(':scope > .fr-manager-stone-label');
       if (!label || item.querySelector('.custom-teleport-desc')){ own?.remove(); continue; }
       found.add(item);
       if (getComputedStyle(item).position === 'static') item.style.setProperty('position','relative');
       const node = own || document.createElement('span');
       if (!own){node.className='fr-manager-stone-label';item.appendChild(node);}
-      if (node.textContent !== label) node.textContent = label;
+      if (node.textContent !== label.label) node.textContent = label.label;
+      node.dataset.kind = label.kind; node.title = label.title;
     }
     for (const item of managedStoneLabels) if (!found.has(item)) item.querySelector(':scope > .fr-manager-stone-label')?.remove();
     managedStoneLabels.clear();
@@ -440,7 +1517,10 @@
   const css = document.createElement('style');
   css.textContent = `
     /* Osobny dodatek podpisow kamieni E2. */
-    .fr-manager-stone-label{position:absolute!important;top:0!important;left:0!important;right:0!important;width:100%!important;z-index:7!important;pointer-events:none!important;color:#fff!important;font:900 9px/11px Arial,sans-serif!important;overflow:hidden!important;text-align:center!important;white-space:nowrap!important;letter-spacing:-.4px!important;text-shadow:-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000,1px 1px 0 #000,0 0 3px #000!important}
+    .fr-manager-stone-label{position:absolute!important;bottom:0!important;left:1px!important;right:1px!important;z-index:7!important;pointer-events:none!important;color:#ffdb85!important;background:rgba(16,14,11,.88)!important;border-radius:2px!important;font:900 9px/11px Arial,sans-serif!important;overflow:hidden!important;text-align:center!important;white-space:nowrap!important;letter-spacing:-.3px!important;text-shadow:0 1px 2px #000!important}
+    .fr-manager-stone-label[data-kind="kolos"]{color:#79d9ff!important}
+    .fr-manager-stone-label[data-kind="tytan"]{color:#e493ff!important}
+    .fr-manager-stone-label[data-kind="mixed"]{color:#ddd!important}
     .fr-manager-window{min-width:290px!important}
     .fr-manager-window .fr-mgr{font:12px/1.5 Arial,sans-serif;color:#e8d7b2;padding:4px 6px;min-width:260px}
     .fr-manager-window .fr-mgr-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 4px;border-bottom:1px solid rgba(205,169,100,.3)}
@@ -600,7 +1680,7 @@
         ${moduleRow('as','Auto Skill (AS)','Widoczność okna; automat pozostaje aktywny')}
         <div class="fr-mgr-row"><div><div class="fr-mgr-title" style="display:flex;align-items:center;gap:7px">Szybki KCS <button type="button" class="fr-mgr-reset" data-fr-action="kcs-settings" title="Pełne ustawienia KCS: Discord Lootloga, timery, hotkey, AUTO, kamienie" aria-label="Ustawienia Szybkiego KCS" ${installed.kcs?'':'disabled'} style="margin-left:0;padding:3px 5px;line-height:1">${gearSVG}</button></div><div class="fr-mgr-muted">Hotkey, AUTO i blokada pod zębatką</div></div><input class="fr-mgr-toggle" type="checkbox" data-fr-module="kcs" ${localStorage.getItem('fr_manager_kcs_visible')!=='false'?'checked':''} ${installed.kcs?'':'disabled'}></div>
         <div class="fr-mgr-row"><div><div class="fr-mgr-title">Panel AUTO X / F</div><div class="fr-mgr-muted">Pokaz / ukryj male okno z osobnymi przelacznikami X i F</div></div><input class="fr-mgr-toggle" type="checkbox" data-fr-module="auto-panel" ${autoPanelVisible()?'checked':''} ${autoXCharacterKey()?'':'disabled'}></div>
-        <div class="fr-mgr-row"><div><div class="fr-mgr-title">Podpisy kamieni</div><div class="fr-mgr-muted">Skróty E2 w plecaku • bez podpisów miast</div></div><input class="fr-mgr-toggle" type="checkbox" data-fr-module="stone-labels" ${settings.stoneLabelsEnabled?'checked':''}></div>
+        <div class="fr-mgr-row"><div><div class="fr-mgr-title">Podpisy kamieni</div><div class="fr-mgr-muted">Skróty E2, kolosów i tytanów • bez podpisów miast</div></div><input class="fr-mgr-toggle" type="checkbox" data-fr-module="stone-labels" ${settings.stoneLabelsEnabled?'checked':''}></div>
         <div class="fr-mgr-row"><div><div class="fr-mgr-title">Ulepszarka</div><div class="fr-mgr-muted">${upgradeEnabled()?'Moduł uruchomiony':'Moduł wyłączony • bez automatu i nasłuchów'}</div></div><input class="fr-mgr-toggle" type="checkbox" data-fr-module="upgrade-enabled" ${upgradeEnabled()?'checked':''}></div>
         ${upgradeEnabled()?`<div class="fr-mgr-row"><div class="fr-mgr-title">Panel Ulepszarki</div><button type="button" class="fr-mgr-reset" data-fr-action="upgrade-toggle">${settings.upgradeOpen===false?'Rozwiń':'Zwiń'}</button></div><div id="fr-upgrade-slot" class="fr-upgrade-slot"></div>`:''}
 
