@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Frost Reaper - Auto Skill PvP
 // @namespace    https://autoskill-pvp.local/
-// @version      2.6.4
+// @version      2.6.5
 // @description  AutoSkill PvP — Frost Reaper Gothic Edition + Group Build
 // @match        https://*.margonem.pl/*
 // @match        https://*.margonem.com/*
@@ -486,7 +486,7 @@
     const style = document.createElement('style');
     style.textContent = `
       .fr-as-window {min-width:270px!important}
-      .fr-as-window .fr-as{min-width:245px;color:#e8d7b2;font:11px/1.35 Arial,sans-serif;padding:3px 5px}
+      .fr-as-window.fr-as,.fr-as-window .fr-as{min-width:245px;color:#e8d7b2;font:11px/1.35 Arial,sans-serif;padding:3px 5px}
       .fr-as-window .as-row{display:flex;align-items:center;justify-content:space-between;gap:7px;padding:5px 6px;margin:3px 0;background:rgba(49,39,26,.55);border:1px solid rgba(175,139,79,.28);border-radius:3px;min-height:26px}
       .fr-as-window .as-row:first-child label{white-space:nowrap}
       .fr-as-window .as-status-text{font-size:10px;text-align:right;max-width:70%;overflow-wrap:anywhere}
@@ -506,137 +506,34 @@
     document.head.appendChild(style);
     const gearSVG = '<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true" fill="currentColor"><path d="M19.14 12.94a7.4 7.4 0 0 0 .05-1.88l2-1.55-2-3.46-2.35.95a7.4 7.4 0 0 0-1.63-.94L14.85 3h-4l-.36 3.06a7.4 7.4 0 0 0-1.63.94l-2.35-.95-2 3.46 2.35.95c.5.4 1.05.71 1.63.94L10.85 21h4l.36-3.06c.58-.23 1.13-.54 1.63-.94l2.35.95 2-3.46-2.05-1.55ZM12.85 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z"/></svg>';
     let asWindow = null, asElement = null;
+    let asBadge = null, settingsOpen = false;
     function setASVisible(visible){
       localStorage.setItem(AS_VISIBLE_KEY,String(visible));
-      if(!asElement)return;
-      asElement.style.setProperty('display',visible?'':'none',visible?'':'important');
-      if(visible)asWindow?.show?.();
+      if(!visible) settingsOpen=false;
+      positionAS();
     }
-  // Niezależne przesuwanie i trwały zapis pozycji, również po F5.
-    function rememberWindowPosition(element, key) {
-    if (!element || element.dataset.frPersistentDrag === '1') return;
-    element.dataset.frPersistentDrag = '1';
-    let active = null;
-    const apply = (x,y) => {
-      const left=Math.max(0,Math.min(x,Math.max(0,innerWidth-80)));
-      const top=Math.max(0,Math.min(y,Math.max(0,innerHeight-40)));
-      for(const [k,v] of Object.entries({position:'fixed',left:left+'px',top:top+'px',right:'auto',bottom:'auto',transform:'none'}))
-        element.style.setProperty(k,v,'important');
-    };
-    let saved=null;
-    try {const p=JSON.parse(localStorage.getItem(key)||'null');
-      if(Number.isFinite(p?.left)&&Number.isFinite(p?.top))saved=p;
-    }catch(_){}
-    if(saved){
-      apply(saved.left,saved.top);
-      requestAnimationFrame(()=>{if(!active)apply(saved.left,saved.top)});
-      setTimeout(()=>{if(!active)apply(saved.left,saved.top)},250);
-      setTimeout(()=>{if(!active)apply(saved.left,saved.top)},1000);
-    }
-    // Margonem po zmianie postaci / ponownym show() potrafi nadpisać left/top.
-    // Lekki watchdog jednego okna (bez MutationObserver całej gry).
-    // Odczytujemy pozycję z localStorage za każdym razem, więc Reset pozycji nadal działa.
-    const frPositionWatch = setInterval(() => {
-      if (!element.isConnected) { clearInterval(frPositionWatch); return; }
-      if (active) return;
-      let p;
-      try { p = JSON.parse(localStorage.getItem(key) || 'null'); } catch (_) { return; }
-      if (!Number.isFinite(p?.left) || !Number.isFinite(p?.top)) return;
-      const r = element.getBoundingClientRect();
-      const maxX = Math.max(0, innerWidth - (element.classList.contains('fr-manager-compact') ? 42 : 80));
-      const maxY = Math.max(0, innerHeight - (element.classList.contains('fr-manager-compact') ? 32 : 40));
-      const x = Math.max(0, Math.min(p.left, maxX));
-      const y = Math.max(0, Math.min(p.top, maxY));
-      if (Math.abs(r.left - x) > 3 || Math.abs(r.top - y) > 3) apply(p.left, p.top);
-    }, 1200);
-    const header=[...element.querySelectorAll('.window-header,.header,.title,.window-title,.c-window-header,.name-window')]
-      .find(node=>!node.closest('.content'))||element;
-    header.style.setProperty('touch-action','none','important');
-    const blocked=t=>t?.closest?.('button,input,select,textarea,a,.collapse,.fr-native-gear,.fr-as-gear,.content');
-    const start=(e,x,y,type)=>{
-      if(blocked(e.target)||(e.button!==undefined&&e.button!==0))return;
-      const r=element.getBoundingClientRect();
-      active={x,y,left:r.left,top:r.top,type};
-      e.preventDefault();e.stopImmediatePropagation();
-    };
-    const move=(e,x,y,type)=>{
-      if(!active||active.type!==type)return;
-      apply(active.left+x-active.x,active.top+y-active.y);
-      e.preventDefault();e.stopImmediatePropagation();
-    };
-    const finish=type=>{
-      if(!active||active.type!==type)return;
-      active=null;
-      const r=element.getBoundingClientRect();
-      try{localStorage.setItem(key,JSON.stringify({left:Math.round(r.left),top:Math.round(r.top)}))}catch(_){}
-    };
-    header.addEventListener('mousedown',e=>start(e,e.clientX,e.clientY,'mouse'),true);
-    document.addEventListener('mousemove',e=>move(e,e.clientX,e.clientY,'mouse'),true);
-    document.addEventListener('mouseup',()=>finish('mouse'),true);
-    header.addEventListener('touchstart',e=>{
-      if(e.touches.length===1)start(e,e.touches[0].clientX,e.touches[0].clientY,'touch');
-    },{capture:true,passive:false});
-    document.addEventListener('touchmove',e=>{
-      if(active?.type==='touch'&&e.touches.length)move(e,e.touches[0].clientX,e.touches[0].clientY,'touch');
-    },{capture:true,passive:false});
-    document.addEventListener('touchend',()=>finish('touch'),true);
-    window.addEventListener('blur',()=>{finish('mouse');finish('touch')});
-  }
-    function mountASWindow(){
-      const E=window.Engine;
-      if(!E?.windowManager||!E?.windowsData||!E?.interface)return false;
-      if(!asWindow){
-        E.windowsData.name.FROST_REAPER_AS='FROST_REAPER_AS';
-        asWindow=E.windowManager.add({
-          name:'FROST_REAPER_AS',nameWindow:'FROST_REAPER_AS',title:'Frost Reaper • Auto Skill',
-          content:'<div id="autoskill-pvp"></div>',
-          type:E.windowsData.type?.TRANSPARENT,manageOpacity:3,
-          closeable:false,manageCollapse:true,draggable:true,className:'fr-as-window'
-        });
-        if(!asWindow)return false;
-        asWindow.addToAlertLayer();
-        asWindow.show();
+    function positionAS(){
+      if(!asBadge)return;
+      const grids=[...document.querySelectorAll('.inventory-grid')].map(n=>({n,r:n.getBoundingClientRect()})).filter(({n,r})=>r.width>=95&&r.width<=480&&r.height>=60&&r.left>=0&&r.right<=innerWidth+10&&r.top>0&&r.top<innerHeight&&getComputedStyle(n).visibility!=='hidden');
+      grids.sort((a,b)=>b.r.left-a.r.left||b.r.width-a.r.width);
+      const r=grids[0]?.r;
+      const visible=!!r&&localStorage.getItem(AS_VISIBLE_KEY)!=='false';
+      asBadge.style.display=visible?'flex':'none';
+      if(!visible){panel.style.display='none';return;}
+      // Siatka plecaka ma 7 kolumn; pozycja ze screena w jednostkach slotu.
+      const unit=r.width/7, size=unit*.96;
+      const left=r.left+unit*.03, top=r.top-unit*5.85;
+      Object.assign(asBadge.style,{left:left+'px',top:top+'px',width:size+'px',height:size+'px',fontSize:Math.max(9,size*.35)+'px'});
+      asBadge.setAttribute('aria-pressed',String(config.enabled));
+      asBadge.style.borderColor=config.enabled?'#c9a15b':'#68625a';
+      asBadge.style.color=config.enabled?'#e9c47d':'#999';
+      asBadge.lastElementChild.style.background=config.enabled?'#69d55a':'#d45151';
+      panel.style.display=settingsOpen?'block':'none';
+      if(settingsOpen){
+        panel.style.left=Math.max(0,left-panel.offsetWidth-6)+'px';
+        panel.style.top=Math.max(0,Math.min(top,innerHeight-panel.offsetHeight-6))+'px';
       }
-      const body=document.getElementById('autoskill-pvp');
-      if(!body)return false;
-      asElement=body.closest('.c-window')||body.closest('.fr-as-window');
-      if(!asElement)return false;
-      asElement.classList.add('fr-as-window');
-      rememberWindowPosition(asElement,AS_POSITION_KEY);
-      if(!asElement.dataset.frASBound){
-        asElement.dataset.frASBound='1';
-        const collapse=[...asElement.querySelectorAll('.collapse')].find(b=>!b.closest('#autoskill-pvp'));
-        if(collapse){
-          if(collapse.parentElement!==asElement)asElement.appendChild(collapse);
-          for(const [prop,val] of Object.entries({position:'absolute',left:'auto',right:'7px',top:'3px',zIndex:'1000',transform:'none',margin:'0'}))
-            collapse.style.setProperty(prop,val,'important');
-          asElement.addEventListener('click',e=>{
-            if(!e.target.closest('.collapse'))return;
-            e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();
-            asUI.collapsed=!asUI.collapsed;saveASUI();
-            const content=asElement.querySelector('.content');
-            if(content)content.style.display=asUI.collapsed?'none':'';
-          },true);
-        }
-        const gear=document.createElement('button');
-        gear.type='button';gear.className='fr-as-gear';gear.title='Ustawienia AS';
-        gear.innerHTML=gearSVG;
-        gear.style.cssText='position:absolute!important;left:24px!important;top:3px!important;width:17px!important;height:18px!important;padding:1px!important;border:0!important;background:transparent!important;color:#c9c8c9!important;display:flex!important;align-items:center!important;justify-content:center!important;z-index:999!important;cursor:pointer!important';
-        gear.addEventListener('click',e=>{
-          e.preventDefault();e.stopPropagation();
-          asUI.settingsOpen=!asUI.settingsOpen;saveASUI();
-          const settings=body.querySelector('.as-settings');
-          if(settings)settings.hidden=!asUI.settingsOpen;
-        },true);
-        asElement.appendChild(gear);
-      }
-      const content=asElement.querySelector('.content');
-      if(content)content.style.display=asUI.collapsed?'none':'';
-      setASVisible(localStorage.getItem(AS_VISIBLE_KEY)!=='false');
-      return true;
     }
-    let asAttempts=0;
-    const asBoot=setInterval(()=>{if(mountASWindow()||++asAttempts>35)clearInterval(asBoot)},500);
     const panel=document.createElement('div');
     panel.className='fr-as';
     panel.innerHTML=`
@@ -649,13 +546,21 @@
         <div class="as-row"><span class="as-title">Zestawy według profesji</span></div>
         <div class="as-professions"></div>
       </div>`;
-    // Wstrzyknięcie do natywnego okna po jego utworzeniu.
-    const attachTimer=setInterval(()=>{
-      const body=document.getElementById('autoskill-pvp');
-      if(!body)return;
-      if(!body.querySelector('.fr-as'))body.appendChild(panel);
-      clearInterval(attachTimer);
-    },100);
+    panel.classList.add('fr-as-window');
+    panel.style.cssText='position:fixed;z-index:10001;display:none;background:#211c16;border:1px solid #80633d;border-radius:5px;padding:8px;color:#e8d7b2;font:11px Arial;box-sizing:border-box;max-width:95vw;max-height:90vh;overflow:auto';
+    panel.querySelector('.as-settings').hidden=false;
+    const close=document.createElement('button');
+    close.type='button';close.textContent='Zamknij';close.style.cssText='float:right;color:#e8d7b2;background:#382d20;border:1px solid #80633d;cursor:pointer';
+    close.onclick=()=>{settingsOpen=false;positionAS();};panel.prepend(close);
+    asBadge=document.createElement('button');asBadge.type='button';asBadge.id='fr-as-eq-button';
+    asBadge.title='AutoSkill: LPM – włącz/wyłącz, PPM – ustawienia';
+    asBadge.style.cssText='position:fixed;z-index:10000;display:none;box-sizing:border-box;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:0;border:1px solid #c9a15b;border-radius:4px;background:linear-gradient(#30281e,#151310);font:bold 12px Arial;cursor:pointer;box-shadow:inset 0 0 3px #000';
+    asBadge.innerHTML='AS<span style="width:6px;height:6px;border-radius:50%;display:block"></span>';
+    asBadge.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();checkbox.checked=!config.enabled;checkbox.dispatchEvent(new Event('change'));positionAS();});
+    asBadge.addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation();settingsOpen=!settingsOpen;positionAS();});
+    document.body.append(asBadge,panel);
+    window.addEventListener('resize',positionAS);
+    setInterval(positionAS,250);
     const checkbox=panel.querySelector('.as-enabled');
     const partyCheckbox=panel.querySelector('.as-party-block');
     const professionsContainer=panel.querySelector('.as-professions');
@@ -1500,7 +1405,7 @@
 
     save();
 
-    console.log("[AutoSkill PvP] Wersja 2.6.3 FROST REAPER załadowana.");
+    console.log("[AutoSkill PvP] Wersja 2.6.5 FROST REAPER załadowana.");
     console.log("[AutoSkill PvP] Nazwy zestawów:", getBuildNames());
     console.log("[AutoSkill PvP] Stan grupy:", getPartyInfo());
     console.log("[AutoSkill PvP] Build grupowy:", config.groupBuild);
