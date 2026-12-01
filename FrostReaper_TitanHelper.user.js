@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Frost Reaper - TitanHelper module
 // @namespace    frost-reaper
-// @version      0.5.38
+// @version      0.5.39
 // @description  Niezależny moduł TitanHelper dla Frost Reaper (natywne okno Margonem).
 // @match        *://*.margonem.pl/*
 // @match        *://margonem.pl/*
@@ -106,6 +106,7 @@
     const el = document.querySelector('#fr-th-body')?.closest('.c-window');
     if (!el) return;
     root = el;
+    rememberWindowPosition(el, 'fr_th_window_position');
     mountGear(el);
     moveCollapseToRight(el);
     if (el.dataset.frControlsReady) return;
@@ -149,19 +150,24 @@
     const apply = (x,y) => {
       const left=Math.max(0,Math.min(x,Math.max(0,innerWidth-80)));
       const top=Math.max(0,Math.min(y,Math.max(0,innerHeight-40)));
-      for(const [k,v] of Object.entries({position:'fixed',left:left+'px',top:top+'px',right:'auto',bottom:'auto',transform:'none'}))
-        element.style.setProperty(k,v,'important');
+      for(const [k,v] of Object.entries({position:'fixed',left:left+'px',top:top+'px',right:'auto',bottom:'auto',transform:'none',margin:'0px'})) {
+        if(element.style.getPropertyValue(k)!==v || element.style.getPropertyPriority(k)!=='important') element.style.setProperty(k,v,'important');
+      }
     };
     let saved=null;
     try {const p=JSON.parse(localStorage.getItem(key)||'null');
       if(Number.isFinite(p?.left)&&Number.isFinite(p?.top))saved=p;
     }catch(_){}
-    if(saved){
-      apply(saved.left,saved.top);
-      requestAnimationFrame(()=>{if(!active)apply(saved.left,saved.top)});
-      setTimeout(()=>{if(!active)apply(saved.left,saved.top)},250);
-      setTimeout(()=>{if(!active)apply(saved.left,saved.top)},1000);
-    }
+    const restore = () => {
+      if (!element.isConnected || active || !saved) return;
+      apply(saved.left, saved.top);
+    };
+    const guard = new MutationObserver(restore);
+    guard.observe(element, {attributes:true, attributeFilter:['style','class']});
+    window.addEventListener('resize', restore);
+    window.visualViewport?.addEventListener('resize', restore);
+    restore();
+    requestAnimationFrame(restore);
     const header=[...element.querySelectorAll('.window-header,.header,.title,.window-title,.c-window-header,.name-window')]
       .find(node=>!node.closest('.content'))||element;
     header.style.setProperty('touch-action','none','important');
@@ -179,9 +185,12 @@
     };
     const finish=type=>{
       if(!active||active.type!==type)return;
+      const left=parseFloat(element.style.left), top=parseFloat(element.style.top);
       active=null;
-      const r=element.getBoundingClientRect();
-      try{localStorage.setItem(key,JSON.stringify({left:Math.round(r.left),top:Math.round(r.top)}))}catch(_){}
+      if (!Number.isFinite(left) || !Number.isFinite(top)) return;
+      saved={left:Math.round(left),top:Math.round(top)};
+      try{localStorage.setItem(key,JSON.stringify(saved))}catch(_){}
+      restore();
     };
     header.addEventListener('mousedown',e=>start(e,e.clientX,e.clientY,'mouse'),true);
     document.addEventListener('mousemove',e=>move(e,e.clientX,e.clientY,'mouse'),true);
@@ -193,6 +202,7 @@
       if(active?.type==='touch'&&e.touches.length)move(e,e.touches[0].clientX,e.touches[0].clientY,'touch');
     },{capture:true,passive:false});
     document.addEventListener('touchend',()=>finish('touch'),true);
+    document.addEventListener('touchcancel',()=>finish('touch'),true);
     window.addEventListener('blur',()=>{finish('mouse');finish('touch')});
   }
 
@@ -203,7 +213,6 @@
     if (wm.getList?.().FROST_REAPER_TITAN?.length) {
       win = wm.getWndByNameAndId('FROST_REAPER_TITAN', 0);
       installControls();
-      rememberWindowPosition(document.querySelector('.frost-reaper-window'), 'fr_th_window_position');
       return !!win;
     }
     E.windowsData.name.FROST_REAPER_TITAN = 'FROST_REAPER_TITAN';
@@ -217,18 +226,16 @@
       manageOpacity: 3,
       closeable: false,
       manageCollapse: true,
-      draggable: true,
+      draggable: false,
       className: 'frost-reaper-window'
     });
     if (!win) return false;
     win.addToAlertLayer();
     if (localStorage.getItem('fr_manager_th_visible') !== 'false') win.show();
     else win.hide?.();
-    root = document.querySelector('.c-window.border-window.frost-reaper-window:last-of-type') ||
-           document.querySelector('.c-window.border-window[name="FROST_REAPER_TITAN"]');
+    root = document.querySelector('#fr-th-body')?.closest('.c-window') || null;
     const style = document.createElement('style'); style.textContent = css; document.head.appendChild(style);
     installControls();
-    rememberWindowPosition(root || document.querySelector('.frost-reaper-window'), 'fr_th_window_position');
     render();
     return true;
   }
@@ -652,13 +659,13 @@
     parseLog,
     getDiagnostics: () => ({receivedLogs, trackedWarriors:effectState.size, trackedEffects:[...effectState.values()].reduce((n,v)=>n+v.effects.size,0), logKeys:[...observedLogKeys.entries()].sort((a,b)=>b[1]-a[1]).slice(0,25)}),
     getHealingCounters: () => [...healCounters.entries()].map(([id,v])=>({id,...v})),
-    getEffectDebug: () => ({version:'0.5.38',recentEffectLogs:[...recentEffectLogs],skillIds:[...observedSkillIds],turnActions:recentTurnLogs.slice(-15),actionCounts:[...lastActionMarkers],warriors:Object.values(state.warriors).map(w=>({id:w.id,name:w.name,team:w.team}))}),
+    getEffectDebug: () => ({version:'0.5.39',recentEffectLogs:[...recentEffectLogs],skillIds:[...observedSkillIds],turnActions:recentTurnLogs.slice(-15),actionCounts:[...lastActionMarkers],warriors:Object.values(state.warriors).map(w=>({id:w.id,name:w.name,team:w.team}))}),
     getTrackedEffects: () => [...effectState.entries()].map(([id,v]) => ({id, effects:[...v.effects.values()]})),
     getDisplayedEffects: () => Object.values(state.warriors).map(w => ({id:w.id, name:w.name, nativeCount:w.effects?.length || 0, displayed:displayEffects(w).map(e => e.friendlyName || e.name)})),
     getState: () => typeof structuredClone === "function" ? structuredClone(state) : JSON.parse(JSON.stringify(state)),
-    open: () => { localStorage.setItem('fr_manager_th_visible','true'); if (!win) nativeWindow(); else win.show?.(); render(); },
+    open: () => { localStorage.setItem('fr_manager_th_visible','true'); if (!win) nativeWindow(); else win.show?.(); installControls(); render(); },
     close: () => { localStorage.setItem('fr_manager_th_visible','false'); win?.hide?.(); },
-    version: '0.5.38'
+    version: '0.5.39'
   };
   window.__FROST_REAPER_TITAN__ = api;
   window.FrostReaperTitan = api;
