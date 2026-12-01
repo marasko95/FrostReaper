@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Frost Reaper - Menedzer dodatkow
 // @namespace    frost-reaper
-// @version      0.5.24
+// @version      0.5.25
 // @updateURL    https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @downloadURL  https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @description  Frost Reaper Manager z wbudowana Ulepszarka (jeden skrypt).
@@ -1209,12 +1209,12 @@
     "title": "Złota Góra p.2 - sala 4 — Tolypeutes"
   },
   "chantli cuaitla citlalina": {
-    "label": "CUAIT",
+    "label": "CIUT",
     "kind": "e2",
     "title": "Chantli Cuaitla Citlalina — Cuaitl Citlalin"
   },
   "niecka xiuh atl": {
-    "label": "CUAIT",
+    "label": "CIUT",
     "kind": "e2",
     "title": "Niecka Xiuh Atl — Cuaitl Citlalin"
   },
@@ -1464,7 +1464,14 @@
     "title": "Sala Tronowa — Tanroth"
   }
 }));
-  const normalizeStoneMap = x => x.toLowerCase().trim().replace(/\b([ps])\.?\s*(\d+)/g,"$1.$2").replace(/\s+/g," ").replace(/\.$/,"");
+  const normalizeStoneMap = x => String(x || '').normalize('NFC').toLowerCase().trim().replace(/\b([ps])\.?\s*(\d+)/g,"$1.$2").replace(/[–—]/g,'-').replace(/\s*-\s*/g,' - ').replace(/\s+/g," ").replace(/\.$/,"");
+  const normalizedStoneLabels = new Map();
+  for (const [map, label] of labelLookup) {
+    const key = normalizeStoneMap(map);
+    if (normalizedStoneLabels.has(key) && normalizedStoneLabels.get(key)?.title !== label.title) normalizedStoneLabels.set(key, null);
+    else if (!normalizedStoneLabels.has(key)) normalizedStoneLabels.set(key, label);
+  }
+  const stoneItemSelector = '.inventory-item,.item,[class*="item-id-"],[data-item-id]';
   const managedStoneLabels = new Set();
   function clearStoneLabels(){
     for (const item of managedStoneLabels) item.querySelector?.(':scope > .fr-manager-stone-label')?.remove();
@@ -1472,7 +1479,7 @@
     document.querySelectorAll('.fr-manager-stone-label').forEach(el => el.remove());
   }
   function getStoneMap(el){
-    const sources = [el, ...el.querySelectorAll('[tip],[tip-id],[data-tip]')];
+    const sources = [el, ...Array.from(el.querySelectorAll('[tip],[tip-id],[data-tip]')).filter(n => n.closest(stoneItemSelector) === el)];
     for (const source of sources){
       const tipId = source.getAttribute('tip-id');
       const html = source.getAttribute('tip') || source.getAttribute('data-tip') || (tipId && window.TIPS?.allTips?.[tipId]);
@@ -1491,10 +1498,11 @@
     const selectors = '.item[tip],.item[tip-id],.item[data-tip],.inventory-item,.inventory-grid [class*="item-id-"],.inventory-grid [tip-id],.inventory-grid [tip],.inventory-grid [data-tip],[data-window-name="inventory"] [tip-id],[data-window-name="inventory"] [tip],[data-window-name="inventory"] [data-tip]';
     const seen = new Set();
     for (const candidate of document.querySelectorAll(selectors)){
-      const item = candidate.closest('.inventory-item,[class*="item-id-"],[data-item-id]') || candidate;
+      const item = candidate.closest(stoneItemSelector);
+      if (!item) continue;
       if (seen.has(item) || item.closest('#e2-teleport-slot')) continue;
       seen.add(item);
-      const label = labelLookup.get(normalizeStoneMap(getStoneMap(item)));
+      const label = normalizedStoneLabels.get(normalizeStoneMap(getStoneMap(item)));
       const own = item.querySelector(':scope > .fr-manager-stone-label');
       if (!label || item.querySelector('.custom-teleport-desc')){ own?.remove(); continue; }
       found.add(item);
