@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Frost Reaper - Menedzer dodatkow
 // @namespace    frost-reaper
-// @version      0.5.8
+// @version      0.5.10
 // @updateURL    https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @downloadURL  https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @description  Frost Reaper Manager z wbudowana Ulepszarka (jeden skrypt).
@@ -847,7 +847,7 @@ window.__FR_START_UPGRADE__ = function(){
     'use strict';
 
     const W = window;
-    const VERSION = '3.20.1-FR';
+    const VERSION = '3.20.3-FR';
     const ITEM_IMAGE_BASE =
         'https://micc.garmory-cdn.cloud/obrazki/itemy/';
     const PANEL_ID = 'garbaty-ulepszara';
@@ -1950,6 +1950,7 @@ window.__FR_START_UPGRADE__ = function(){
         const rarity = itemRarity(item);
 
         if (!ITEM_TYPES[type]) return false;
+        if (getTargetEntries().some(entry => String(entry.id) === String(item.id))) return false;
         if (
             targetAllowedClasses &&
             targetAllowedClasses[String(type)] !== true
@@ -2420,7 +2421,7 @@ window.__FR_START_UPGRADE__ = function(){
 
             for (const waiter of waiters) {
                 clearTimeout(waiter.timer);
-                waiter.resolve({ [key]: payload });
+                waiter.resolve({ ...response, [key]: payload });
             }
 
             // Tak samo robi Priw8: odpowiedź trafia do Ulepszary, lecz nie do
@@ -2900,7 +2901,10 @@ window.__FR_START_UPGRADE__ = function(){
             throw error;
         }
         const error = extractError(response);
-        if (error) throw new Error(error);
+        if (error) {
+            console.warn('[FR Ulepszarka] Odpowiedź ulepszania:', response);
+            throw new Error(error);
+        }
         if (response?.message?.[1801001]) {
             throw new Error('Osiągnięto dzienny limit ulepszania.');
         }
@@ -2973,10 +2977,10 @@ window.__FR_START_UPGRADE__ = function(){
         }
 
         let used = 0;
-        const batches = chunks(
-            materials.map(item => String(item.id)),
-            batchSizeForInterface()
-        );
+        const batches = [
+            ...chunks(materials.filter(item => itemRarity(item) === 'common').map(item => String(item.id)), batchSizeForInterface()),
+            ...chunks(materials.filter(item => itemRarity(item) === 'unique').map(item => String(item.id)), batchSizeForInterface())
+        ];
 
         for (let index = 0; index < batches.length; index++) {
             if (
