@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Frost Reaper - Menedzer dodatkow
 // @namespace    frost-reaper
-// @version      0.5.27
+// @version      0.5.28
 // @updateURL    https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @downloadURL  https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @description  Frost Reaper Manager z wbudowana Ulepszarka (jeden skrypt).
@@ -313,96 +313,6 @@
 
   // Podpisy kamieni: niezalezne od widocznosci KCS, domyslnie wylaczone.
   const labelLookup = new Map(Object.entries({
-  "świątynia mzintlavy": {
-    "label": "36",
-    "kind": "kolos",
-    "title": "Świątynia Mzintlavy — Mamlambo"
-  },
-  "pradawne wzgórze przodków": {
-    "label": "36",
-    "kind": "kolos",
-    "title": "Pradawne Wzgórze Przodków — Mamlambo"
-  },
-  "pieczara szaleńców - sala regulusa mętnookiego": {
-    "label": "63",
-    "kind": "kolos",
-    "title": "Pieczara szaleńców - sala Regulusa Mętnookiego — Regulus Mętnooki"
-  },
-  "pieczara szaleńców - przedsionek": {
-    "label": "63",
-    "kind": "kolos",
-    "title": "Pieczara Szaleńców - przedsionek — Regulus Mętnooki"
-  },
-  "zmarzlina amaimona soplorękiego - sala": {
-    "label": "83",
-    "kind": "kolos",
-    "title": "Zmarzlina Amaimona Soplorękiego - sala — Amaimon Soploręki"
-  },
-  "zmarzlina amaimona soplorękiego - przedsionek": {
-    "label": "83",
-    "kind": "kolos",
-    "title": "Zmarzlina Amaimona Soplorękiego - przedsionek — Amaimon Soploręki"
-  },
-  "głębia przeklętych fal - sala": {
-    "label": "114",
-    "kind": "kolos",
-    "title": "Głębia Przeklętych Fal - sala — Umibozu"
-  },
-  "głębia przeklętych fal - przedsionek": {
-    "label": "114",
-    "kind": "kolos",
-    "title": "Głębia Przeklętych Fal - przedsionek — Umibozu"
-  },
-  "przepaść zadumy - sala": {
-    "label": "144",
-    "kind": "kolos",
-    "title": "Przepaść Zadumy - sala — Vashkar"
-  },
-  "przepaść zadumy - przedsionek": {
-    "label": "144",
-    "kind": "kolos",
-    "title": "Przepaść Zadumy - przedsionek — Vashkar"
-  },
-  "czeluść chimerycznej natury - sala": {
-    "label": "167",
-    "kind": "kolos",
-    "title": "Czeluść Chimerycznej Natury - sala — Hydrokora Chimeryczna"
-  },
-  "czeluść chimerycznej natury - przedsionek": {
-    "label": "167",
-    "kind": "kolos",
-    "title": "Czeluść Chimerycznej Natury - przedsionek — Hydrokora Chimeryczna"
-  },
-  "grobowiec przeklętego krakania - sala": {
-    "label": "190",
-    "kind": "kolos",
-    "title": "Grobowiec Przeklętego Krakania - sala — Lulukav"
-  },
-  "grota przebiegłego tkacza": {
-    "label": "213",
-    "kind": "kolos",
-    "title": "Grota Przebiegłego Tkacza — Arachin Podstępny"
-  },
-  "grota martwodrzewów - sala": {
-    "label": "244",
-    "kind": "kolos",
-    "title": "Grota Martwodrzewów - sala — Reuzen"
-  },
-  "grota martwodrzewów - przedsionek": {
-    "label": "244",
-    "kind": "kolos",
-    "title": "Grota Martwodrzewów - przedsionek — Reuzen"
-  },
-  "katakumby antycznego gniewu - sala": {
-    "label": "279",
-    "kind": "kolos",
-    "title": "Katakumby Antycznego Gniewu - sala — Wernoradzki Drakolisz"
-  },
-  "katakumby antycznego gniewu - przedsionek": {
-    "label": "279",
-    "kind": "kolos",
-    "title": "Katakumby Antycznego Gniewu - przedsionek — Wernoradzki Drakolisz"
-  },
   "grota dzikiego kota": {
     "label": "MUSHI",
     "kind": "e2",
@@ -423,40 +333,25 @@
     "kind": "e2",
     "title": "Dziewicza Knieja — Kotołak Tropiciel"
   },
-  "przeklęta strażnica - podziemia p.2 s.1": {
-    "label": "SHAE",
+  "pagórki łupieżców": {
+    "label": "ZORG",
     "kind": "e2",
-    "title": "Przeklęta Strażnica - podziemia p.2 s.1 — Shae Phu"
-  },
-  "przeklęta strażnica - podziemia p.1 s.1": {
-    "label": "SHAE",
-    "kind": "e2",
-    "title": "Przeklęta Strażnica - podziemia p.1 s.1 — Shae Phu"
-  },
-  "przeklęta strażnica - podziemia p.2 s.3": {
-    "label": "SHAE",
-    "kind": "e2",
-    "title": "Przeklęta Strażnica - podziemia p.2 s.3 — Shae Phu"
-  },
-  "przeklęta strażnica - podziemia p.2 s.2": {
-    "label": "SHAE",
-    "kind": "e2",
-    "title": "Przeklęta Strażnica - podziemia p.2 s.2 — Shae Phu"
+    "title": "Pagórki Łupieżców — Zorg Jednooki Baron"
   },
   "schowek na łupy": {
     "label": "ZORG",
     "kind": "e2",
     "title": "Schowek na łupy — Zorg Jednooki Baron"
   },
-  "pagórki łupieżców": {
+  "przełęcz łotrzyków": {
     "label": "ZORG",
     "kind": "e2",
-    "title": "Pagórki Łupieżców — Zorg Jednooki Baron"
+    "title": "Przełęcz Łotrzyków — Zorg Jednooki Baron"
   },
   "podmokła dolina": {
     "label": "WŁAD",
     "kind": "e2",
-    "title": "Podmokła Dolina — Gobbos, Władca rzek"
+    "title": "Podmokła Dolina — Władca rzek"
   },
   "las goblinów": {
     "label": "WŁAD",
@@ -571,7 +466,7 @@
   "głębokie skałki p.3": {
     "label": "ATAMA",
     "kind": "e2",
-    "title": "Głębokie Skałki p.3 — Tollok Atamatu, Tollok Utumutu"
+    "title": "Głębokie Skałki p.3 — Tollok Atamatu"
   },
   "głębokie skałki p.2": {
     "label": "ATAMA",
@@ -623,10 +518,25 @@
     "kind": "e2",
     "title": "Firnowa Grota p.2 — Wielka Stopa"
   },
-  "wylęgarnia choukkerów p.1, wylęgarnia choukkerów p.3": {
+  "wylęgarnia choukkerów p.1": {
     "label": "CHOUK",
     "kind": "e2",
-    "title": "Wylęgarnia Choukkerów p.1, Wylęgarnia Choukkerów p.3 — Choukker"
+    "title": "Wylęgarnia Choukkerów p.1 — Choukker"
+  },
+  "wylęgarnia choukkerów p.3": {
+    "label": "CHOUK",
+    "kind": "e2",
+    "title": "Wylęgarnia Choukkerów p.3 — Choukker"
+  },
+  "zdradzieckie przejście p.1": {
+    "label": "CHOUK",
+    "kind": "e2",
+    "title": "Zdradzieckie Przejście p.1 — Choukker"
+  },
+  "wylęgarnia choukkerów p.2": {
+    "label": "CHOUK",
+    "kind": "e2",
+    "title": "Wylęgarnia Choukkerów p.2 — Choukker"
   },
   "kopalnia margorii": {
     "label": "N.KRA",
@@ -782,11 +692,6 @@
     "label": "KRAB",
     "kind": "e2",
     "title": "Kapitan Fork la Rush — Krab pustelnik"
-  },
-  "opuszczony statek - pokład pod rufą": {
-    "label": "KRAB",
-    "kind": "e2",
-    "title": "Opuszczony statek - pokład pod rufą — Krab pustelnik"
   },
   "twierdza rogogłowych - sala byka": {
     "label": "BORGO",
@@ -956,7 +861,7 @@
   "sala rady orków": {
     "label": "SRO",
     "kind": "e2",
-    "title": "Sala Rady Orków — Bragarth Myśliwy Dusz, Fursharag Pożeracz Umysłów, Lusgrathera Królowa Pramatka, Ziuggrael Strażnik Królowej"
+    "title": "Sala Rady Orków — Bragarth Myśliwy Dusz, Fursharag Pożeracz Umysłów, Ziuggrael Strażnik Królowej"
   },
   "sala dowódcy orków": {
     "label": "SDO",
@@ -1183,6 +1088,11 @@
     "kind": "e2",
     "title": "Źródło Zakorzenionego Ludu — Dendroculus"
   },
+  "piaskowa gęstwina": {
+    "label": "DENDR",
+    "kind": "e2",
+    "title": "Piaskowa Gęstwina — Dendroculus"
+  },
   "jaskinia korzennego czaru p.1 - sala 1": {
     "label": "DENDR",
     "kind": "e2",
@@ -1304,9 +1214,9 @@
     "title": "Świątynia Hebrehotha - sala czciciela — Chaegd Agnrakh"
   },
   "świątynia hebrehotha - sala ofiary": {
-    "label": "VERA",
+    "label": "VAEN",
     "kind": "e2",
-    "title": "Świątynia Hebrehotha - sala ofiary — Chaegd Agnrakh, Vaenra Charkhaam"
+    "title": "Świątynia Hebrehotha - sala ofiary — Vaenra Charkhaam"
   },
   "świątynia hebrehotha - przedsionek": {
     "label": "VAEN",
@@ -1359,9 +1269,9 @@
     "title": "Sala Mroźnych Strzał — Furion"
   },
   "sala lodowej magii": {
-    "label": "ART",
+    "label": "FUR",
     "kind": "e2",
-    "title": "Sala Lodowej Magii — Artenius"
+    "title": "Sala Lodowej Magii — Furion"
   },
   "migotliwa pieczara": {
     "label": "ORLA",
@@ -1463,10 +1373,225 @@
     "kind": "tytan",
     "title": "Sala Tronowa — Tanroth"
   },
+  "świątynia mzintlavy": {
+    "label": "36",
+    "kind": "kolos",
+    "title": "Świątynia Mzintlavy — Mamlambo"
+  },
+  "pradawne wzgórze przodków": {
+    "label": "36",
+    "kind": "kolos",
+    "title": "Pradawne Wzgórze Przodków — Mamlambo"
+  },
+  "dzikie pagórki": {
+    "label": "36",
+    "kind": "kolos",
+    "title": "Dzikie Pagórki — Mamlambo"
+  },
+  "tygrysia polana": {
+    "label": "36",
+    "kind": "kolos",
+    "title": "Tygrysia Polana — Mamlambo"
+  },
+  "pieczara szaleńców - sala regulusa mętnookiego": {
+    "label": "63",
+    "kind": "kolos",
+    "title": "Pieczara szaleńców - sala Regulusa Mętnookiego — Regulus Mętnooki"
+  },
+  "pieczara szaleńców - przedsionek": {
+    "label": "63",
+    "kind": "kolos",
+    "title": "Pieczara Szaleńców - przedsionek — Regulus Mętnooki"
+  },
+  "pieczara szaleńców - sala 4": {
+    "label": "63",
+    "kind": "kolos",
+    "title": "Pieczara Szaleńców - sala 4 — Regulus Mętnooki"
+  },
+  "pieczara szaleńców - sala 3": {
+    "label": "63",
+    "kind": "kolos",
+    "title": "Pieczara Szaleńców - sala 3 — Regulus Mętnooki"
+  },
+  "zmarzlina amaimona soplorękiego - sala": {
+    "label": "83",
+    "kind": "kolos",
+    "title": "Zmarzlina Amaimona Soplorękiego - sala — Amaimon Soploręki"
+  },
+  "zmarzlina amaimona soplorękiego - przedsionek": {
+    "label": "83",
+    "kind": "kolos",
+    "title": "Zmarzlina Amaimona Soplorękiego - przedsionek — Amaimon Soploręki"
+  },
   "skały mroźnych śpiewów": {
     "label": "83",
     "kind": "kolos",
     "title": "Skały Mroźnych Śpiewów — Amaimon Soploręki"
+  },
+  "andarum ilami": {
+    "label": "83",
+    "kind": "kolos",
+    "title": "Andarum Ilami — Amaimon Soploręki"
+  },
+  "głębia przeklętych fal - sala": {
+    "label": "114",
+    "kind": "kolos",
+    "title": "Głębia Przeklętych Fal - sala — Umibozu"
+  },
+  "głębia przeklętych fal - przedsionek": {
+    "label": "114",
+    "kind": "kolos",
+    "title": "Głębia Przeklętych Fal - przedsionek — Umibozu"
+  },
+  "archipelag bremus an": {
+    "label": "114",
+    "kind": "kolos",
+    "title": "Archipelag Bremus An — Umibozu"
+  },
+  "port tuzmer": {
+    "label": "114",
+    "kind": "kolos",
+    "title": "Port Tuzmer — Umibozu"
+  },
+  "przepaść zadumy - sala": {
+    "label": "144",
+    "kind": "kolos",
+    "title": "Przepaść Zadumy - sala — Vashkar"
+  },
+  "przepaść zadumy - przedsionek": {
+    "label": "144",
+    "kind": "kolos",
+    "title": "Przepaść Zadumy - przedsionek — Vashkar"
+  },
+  "jezioro ważek": {
+    "label": "144",
+    "kind": "kolos",
+    "title": "Jezioro Ważek — Vashkar"
+  },
+  "liściaste rozstaje": {
+    "label": "144",
+    "kind": "kolos",
+    "title": "Liściaste Rozstaje — Vashkar"
+  },
+  "czeluść chimerycznej natury - sala": {
+    "label": "167",
+    "kind": "kolos",
+    "title": "Czeluść Chimerycznej Natury - sala — Hydrokora Chimeryczna"
+  },
+  "czeluść chimerycznej natury - przedsionek": {
+    "label": "167",
+    "kind": "kolos",
+    "title": "Czeluść Chimerycznej Natury - przedsionek — Hydrokora Chimeryczna"
+  },
+  "przełęcz krwistego posłańca": {
+    "label": "167",
+    "kind": "kolos",
+    "title": "Przełęcz Krwistego Posłańca — Hydrokora Chimeryczna"
+  },
+  "las pamięci nikantosa": {
+    "label": "167",
+    "kind": "kolos",
+    "title": "Las Pamięci Nikantosa — Hydrokora Chimeryczna"
+  },
+  "grobowiec przeklętego krakania - sala": {
+    "label": "190",
+    "kind": "kolos",
+    "title": "Grobowiec Przeklętego Krakania - sala — Lulukav"
+  },
+  "grobowiec przeklętego krakania - przedsionek": {
+    "label": "190",
+    "kind": "kolos",
+    "title": "Grobowiec Przeklętego Krakania - przedsionek — Lulukav"
+  },
+  "krypty bezsennych p.2 s.2": {
+    "label": "190",
+    "kind": "kolos",
+    "title": "Krypty Bezsennych p.2 s.2 — Lulukav"
+  },
+  "krypty bezsennych p.1 s.1": {
+    "label": "190",
+    "kind": "kolos",
+    "title": "Krypty Bezsennych p.1 s.1 — Lulukav"
+  },
+  "grota przebiegłego tkacza": {
+    "label": "213",
+    "kind": "kolos",
+    "title": "Grota Przebiegłego Tkacza — Arachin Podstępny"
+  },
+  "grota przebiegłego tkacza - sala": {
+    "label": "213",
+    "kind": "kolos",
+    "title": "Grota Przebiegłego Tkacza - sala — Arachin Podstępny"
+  },
+  "grota przebiegłego tkacza - przedsionek": {
+    "label": "213",
+    "kind": "kolos",
+    "title": "Grota Przebiegłego Tkacza - przedsionek — Arachin Podstępny"
+  },
+  "pajęczy las": {
+    "label": "213",
+    "kind": "kolos",
+    "title": "Pajęczy Las — Arachin Podstępny"
+  },
+  "grota martwodrzewów - sala": {
+    "label": "244",
+    "kind": "kolos",
+    "title": "Grota Martwodrzewów - sala — Reuzen"
+  },
+  "grota martwodrzewów - przedsionek": {
+    "label": "244",
+    "kind": "kolos",
+    "title": "Grota Martwodrzewów - przedsionek — Reuzen"
+  },
+  "regiel zabłąkanych": {
+    "label": "244",
+    "kind": "kolos",
+    "title": "Regiel Zabłąkanych — Reuzen"
+  },
+  "wąwóz zakorzenionych dusz": {
+    "label": "244",
+    "kind": "kolos",
+    "title": "Wąwóz Zakorzenionych Dusz — Reuzen"
+  },
+  "katakumby antycznego gniewu - sala": {
+    "label": "279",
+    "kind": "kolos",
+    "title": "Katakumby Antycznego Gniewu - sala — Wernoradzki Drakolisz"
+  },
+  "katakumby antycznego gniewu - przedsionek": {
+    "label": "279",
+    "kind": "kolos",
+    "title": "Katakumby Antycznego Gniewu - przedsionek — Wernoradzki Drakolisz"
+  },
+  "katakumby krwawych wypraw": {
+    "label": "279",
+    "kind": "kolos",
+    "title": "Katakumby Krwawych Wypraw — Wernoradzki Drakolisz"
+  },
+  "wschodni tunel jaźni": {
+    "label": "279",
+    "kind": "kolos",
+    "title": "Wschodni Tunel Jaźni — Wernoradzki Drakolisz"
+  },
+  "przeklęta strażnica - podziemia p.2 s.1": {
+    "label": "SHAE",
+    "kind": "e2",
+    "title": "Przeklęta Strażnica - podziemia p.2 s.1 — Shae Phu"
+  },
+  "przeklęta strażnica - podziemia p.1 s.1": {
+    "label": "SHAE",
+    "kind": "e2",
+    "title": "Przeklęta Strażnica - podziemia p.1 s.1 — Shae Phu"
+  },
+  "przeklęta strażnica - podziemia p.2 s.3": {
+    "label": "SHAE",
+    "kind": "e2",
+    "title": "Przeklęta Strażnica - podziemia p.2 s.3 — Shae Phu"
+  },
+  "przeklęta strażnica - podziemia p.2 s.2": {
+    "label": "SHAE",
+    "kind": "e2",
+    "title": "Przeklęta Strażnica - podziemia p.2 s.2 — Shae Phu"
   }
 }));
   const normalizeStoneMap = x => String(x || '').normalize('NFC').toLowerCase().trim().replace(/\b([ps])\.?\s*(\d+)/g,"$1.$2").replace(/[–—]/g,'-').replace(/\s*-\s*/g,' - ').replace(/\s+/g," ").replace(/\.$/,"");
