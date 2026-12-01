@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Frost Reaper - Menedzer dodatkow
 // @namespace    frost-reaper
-// @version      0.5.26
+// @version      0.5.27
 // @updateURL    https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @downloadURL  https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @description  Frost Reaper Manager z wbudowana Ulepszarka (jeden skrypt).
@@ -314,92 +314,92 @@
   // Podpisy kamieni: niezalezne od widocznosci KCS, domyslnie wylaczone.
   const labelLookup = new Map(Object.entries({
   "świątynia mzintlavy": {
-    "label": "MAMLA",
+    "label": "36",
     "kind": "kolos",
     "title": "Świątynia Mzintlavy — Mamlambo"
   },
   "pradawne wzgórze przodków": {
-    "label": "MAMLA",
+    "label": "36",
     "kind": "kolos",
     "title": "Pradawne Wzgórze Przodków — Mamlambo"
   },
   "pieczara szaleńców - sala regulusa mętnookiego": {
-    "label": "R.MĘT",
+    "label": "63",
     "kind": "kolos",
     "title": "Pieczara szaleńców - sala Regulusa Mętnookiego — Regulus Mętnooki"
   },
   "pieczara szaleńców - przedsionek": {
-    "label": "R.MĘT",
+    "label": "63",
     "kind": "kolos",
     "title": "Pieczara Szaleńców - przedsionek — Regulus Mętnooki"
   },
   "zmarzlina amaimona soplorękiego - sala": {
-    "label": "A.SOP",
+    "label": "83",
     "kind": "kolos",
     "title": "Zmarzlina Amaimona Soplorękiego - sala — Amaimon Soploręki"
   },
   "zmarzlina amaimona soplorękiego - przedsionek": {
-    "label": "A.SOP",
+    "label": "83",
     "kind": "kolos",
     "title": "Zmarzlina Amaimona Soplorękiego - przedsionek — Amaimon Soploręki"
   },
   "głębia przeklętych fal - sala": {
-    "label": "UMIBO",
+    "label": "114",
     "kind": "kolos",
     "title": "Głębia Przeklętych Fal - sala — Umibozu"
   },
   "głębia przeklętych fal - przedsionek": {
-    "label": "UMIBO",
+    "label": "114",
     "kind": "kolos",
     "title": "Głębia Przeklętych Fal - przedsionek — Umibozu"
   },
   "przepaść zadumy - sala": {
-    "label": "VASHK",
+    "label": "144",
     "kind": "kolos",
     "title": "Przepaść Zadumy - sala — Vashkar"
   },
   "przepaść zadumy - przedsionek": {
-    "label": "VASHK",
+    "label": "144",
     "kind": "kolos",
     "title": "Przepaść Zadumy - przedsionek — Vashkar"
   },
   "czeluść chimerycznej natury - sala": {
-    "label": "HYDRO",
+    "label": "167",
     "kind": "kolos",
     "title": "Czeluść Chimerycznej Natury - sala — Hydrokora Chimeryczna"
   },
   "czeluść chimerycznej natury - przedsionek": {
-    "label": "HYDRO",
+    "label": "167",
     "kind": "kolos",
     "title": "Czeluść Chimerycznej Natury - przedsionek — Hydrokora Chimeryczna"
   },
   "grobowiec przeklętego krakania - sala": {
-    "label": "LULUK",
+    "label": "190",
     "kind": "kolos",
     "title": "Grobowiec Przeklętego Krakania - sala — Lulukav"
   },
   "grota przebiegłego tkacza": {
-    "label": "ARACH",
+    "label": "213",
     "kind": "kolos",
     "title": "Grota Przebiegłego Tkacza — Arachin Podstępny"
   },
   "grota martwodrzewów - sala": {
-    "label": "REUZE",
+    "label": "244",
     "kind": "kolos",
     "title": "Grota Martwodrzewów - sala — Reuzen"
   },
   "grota martwodrzewów - przedsionek": {
-    "label": "REUZE",
+    "label": "244",
     "kind": "kolos",
     "title": "Grota Martwodrzewów - przedsionek — Reuzen"
   },
   "katakumby antycznego gniewu - sala": {
-    "label": "DRAK",
+    "label": "279",
     "kind": "kolos",
     "title": "Katakumby Antycznego Gniewu - sala — Wernoradzki Drakolisz"
   },
   "katakumby antycznego gniewu - przedsionek": {
-    "label": "DRAK",
+    "label": "279",
     "kind": "kolos",
     "title": "Katakumby Antycznego Gniewu - przedsionek — Wernoradzki Drakolisz"
   },
@@ -1462,6 +1462,11 @@
     "label": "TH",
     "kind": "tytan",
     "title": "Sala Tronowa — Tanroth"
+  },
+  "skały mroźnych śpiewów": {
+    "label": "83",
+    "kind": "kolos",
+    "title": "Skały Mroźnych Śpiewów — Amaimon Soploręki"
   }
 }));
   const normalizeStoneMap = x => String(x || '').normalize('NFC').toLowerCase().trim().replace(/\b([ps])\.?\s*(\d+)/g,"$1.$2").replace(/[–—]/g,'-').replace(/\s*-\s*/g,' - ').replace(/\s+/g," ").replace(/\.$/,"");
