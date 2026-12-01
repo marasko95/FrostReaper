@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Frost Reaper - Menedzer dodatkow
 // @namespace    frost-reaper
-// @version      0.5.11
+// @version      0.5.12
 // @updateURL    https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @downloadURL  https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @description  Frost Reaper Manager z wbudowana Ulepszarka (jeden skrypt).
@@ -221,7 +221,10 @@
   }
   function autoXPartyIds(E){
     const party = E?.party;
-    if (typeof party?.isPartyPlayers !== 'function') return null;
+    if (!E) return null;
+    // Poza druzyna silnik moze nie tworzyc Engine.party.
+    if (party == null) return new Set();
+    if (typeof party.isPartyPlayers !== 'function') return null;
     if (!party.isPartyPlayers()) return new Set();
     const members = party.getMembers?.();
     if (!(members instanceof Map) || !members.size) return null;
