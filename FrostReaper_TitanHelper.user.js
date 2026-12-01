@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Frost Reaper - TitanHelper module
 // @namespace    frost-reaper
-// @version      0.5.40
+// @version      0.5.41
 // @description  Niezależny moduł TitanHelper dla Frost Reaper (natywne okno Margonem).
 // @match        *://*.margonem.pl/*
 // @match        *://margonem.pl/*
@@ -240,12 +240,25 @@
     return true;
   }
 
+  function validTeam(v) { return v != null && String(v).trim() !== '' && String(v) !== 'NaN' ? String(v) : null; }
+  function heroIdNow() { return String(window.Engine?.hero?.d?.id ?? window.Engine?.hero?.id ?? window.hero?.d?.id ?? window.hero?.id ?? ''); }
+  function effectArray(value) {
+    if (!value || typeof value !== 'object') return [];
+    if (Array.isArray(value)) return value.flatMap(effectArray);
+    if (value.name != null || value.friendlyName != null || value.id != null) return [value];
+    return Object.entries(value).flatMap(([key, item]) => {
+      if (!item || typeof item !== 'object') return [];
+      if (!Array.isArray(item) && (item.duration != null || item.maxDuration != null || item.remaining != null)) return [{id:key,...item}];
+      return effectArray(item);
+    });
+  }
   function normalizeEffect(e) {
     return {
       id: e.id ?? e.name ?? e.friendlyName ?? 'effect',
       name: e.name ?? e.friendlyName ?? 'Efekt',
       friendlyName: e.friendlyName ?? e.name ?? 'Efekt',
       elapsed: Number(e.elapsed ?? 0),
+      remaining: e.remaining == null ? undefined : Number(e.remaining),
       maxDuration: Number(e.maxDuration ?? e.duration ?? 0),
       casterId: e.casterId ?? e.caster?.id ?? e.caster?.d?.id ?? null,
       casterTeam: e.casterTeam ?? e.caster?.team ?? e.caster?.d?.team ?? null
@@ -256,10 +269,10 @@
   // Obsługiwane pola: {init, close, turns_warriors, w, m}; snapshot: {warriors, queue, ownTeam}.
   function ingest(packet) {
     if (!packet || typeof packet !== 'object') return;
-    if (packet.close) { state.active = false; state.warriors = {}; state.queue = []; effectState.clear(); healCounters.clear(); lastActionMarkers.clear(); recentTurnLogs.length = 0; pendingAreaEffects.length = 0; scheduleRender(); return; }
+    if (packet.close) { state.active = false; state.ownTeam = null; state.enemyTeam = null; state.warriors = {}; state.queue = []; effectState.clear(); healCounters.clear(); lastActionMarkers.clear(); recentTurnLogs.length = 0; pendingAreaEffects.length = 0; scheduleRender(); return; }
     if (packet.init === '1' || packet.init === 1) { if (!state.active) { effectState.clear(); healCounters.clear(); } state.active = true; }
     else if (packet.warriors) state.active = true;
-    if (packet.ownTeam !== undefined) state.ownTeam = packet.ownTeam;
+    if (validTeam(packet.ownTeam ?? packet.myteam) != null) state.ownTeam = validTeam(packet.ownTeam ?? packet.myteam);
     if (packet.enemyTeam !== undefined) state.enemyTeam = packet.enemyTeam;
     if (packet.turn !== undefined) state.turn = Number(packet.turn) || 0;
     if (packet.time !== undefined) state.time = Number(packet.time) || 0;
@@ -270,10 +283,10 @@
         if (!raw || typeof raw !== 'object') continue;
         const prev = state.warriors[id] || {};
         const data = raw.d || raw;
-        const effects = raw.effects || raw.activeEffects || prev.effects || [];
+        const effects = raw.effects ?? raw.activeEffects ?? data.effects ?? data.activeEffects ?? prev.effects ?? [];
         state.warriors[id] = {
           ...prev, id: String(data.id ?? id), name: data.nick ?? data.name ?? prev.name ?? `#${id}`,
-          team: data.team ?? prev.team ?? null, hp: data.hp ?? prev.hp ?? null,
+          team: validTeam(data.team ?? raw.team) ?? prev.team ?? null, hp: data.hp ?? prev.hp ?? null,
           sa: data.sa ?? prev.sa, at: data.at ?? prev.at,
           armor: data.ac ?? data.armor ?? raw.ac ?? raw.armor ?? prev.armor ?? null,
           mana: data.mana ?? data.mp ?? raw.mana ?? raw.mp ?? prev.mana ?? null,
@@ -285,8 +298,7 @@
           stunned: Number(raw.stunned ?? raw.isStunnedCount ?? prev.stunned ?? 0),
           prepared: raw.preparedSupercast ?? raw.prepared ?? prev.prepared ?? '',
           // Never let our custom tracker replace effects supplied by the game.
-          effects: (Array.isArray(effects) ? effects : (effects && typeof effects === 'object' ? Object.values(effects).flat() : []))
-            .filter(e => e && typeof e === 'object').map(normalizeEffect)
+          effects: effectArray(effects).map(normalizeEffect)
         };
       }
     }
@@ -446,7 +458,7 @@
       casterTeam != null && w.team != null && String(w.team) !== String(casterTeam));
     if (directTarget != null && String(directTarget) !== String(caster) && !targets.some(w => String(w.id) === String(directTarget))) {
       const direct = state.warriors[String(directTarget)];
-      if (direct) targets.push(direct);
+      if (direct && casterTeam != null && direct.team != null && String(direct.team) !== String(casterTeam)) targets.push(direct);
     }
     if (!targets.length) {
       if (!pendingAreaEffects.some(p => p.caster === String(caster) && p.spec.key === spec.key))
@@ -566,7 +578,7 @@
     const found = [];
     for (const w of members) for (const ef of displayEffects(w)) {
       found.push({ ...ef, warriorName: w.name, own: settings.highlightOwnEffects &&
-        String(ef.casterId) === String(window.hero?.d?.id ?? window.hero?.id ?? '') });
+        String(ef.casterId) === heroIdNow() });
     }
     return found;
   }
@@ -577,34 +589,34 @@
     if (!body) return;
     mountGear(body.closest('.c-window'));
     const warriors = state.warriors;
-    const me = warriors[String(window.hero?.d?.id ?? window.hero?.id ?? '')];
+    const me = warriors[heroIdNow()];
     const queue = state.queue.map(id => warriors[String(id)]).filter(Boolean);
     // Hero team is authoritative; packet.myteam can be missing or stale.
-    const ownTeam = me?.team ?? state.ownTeam;
-    const heroId = String(window.hero?.d?.id ?? window.hero?.id ?? '');
+    const ownTeam = validTeam(me?.team) ?? validTeam(state.ownTeam);
+    const heroId = heroIdNow();
     const inferredEnemy = state.enemyTeam ?? Object.values(warriors).find(w => ownTeam != null && w.team != null && String(w.team) !== String(ownTeam))?.team;
-    const ally = [], enemy = [];
+    const ally = [], enemy = [], unknown = [];
     const allyRescue = [], enemyRescue = [];
-    const myId = String(window.hero?.d?.id ?? window.hero?.id ?? '');
+    const myId = heroIdNow();
     const belongsToAlly = (id, w) => {
-      if (String(id) === myId) return true;
+      if (String(id) === myId || String(w?.id) === myId) return true;
       if (ownTeam != null && w?.team != null) return String(w.team) === String(ownTeam);
       if (inferredEnemy != null && w?.team != null) return String(w.team) !== String(inferredEnemy);
-      // For solo battles the player is the only ally. Do not infer from caster.
-      return false;
+      return null;
     };
     for (const [id,w] of Object.entries(warriors)) {
       const list = displayEffects(w);
-      const output = belongsToAlly(id,w) ? ally : enemy;
+      const side = belongsToAlly(id,w);
+      const output = side === true ? ally : side === false ? enemy : unknown;
       for (const ef of list) {
-        if (/legbon_holytouch|dotyk anioła/i.test(`${ef.name || ''} ${ef.friendlyName || ''}`)) continue;
+        
         output.push({...ef, targetId:id, warriorName:w.name,
         own:String(ef.casterId) === myId,
         maxDuration:ef.duration ?? ef.maxDuration,
         remaining:ef.remaining ?? ((ef.maxDuration ?? 0) - (ef.elapsed ?? 0))});
       }
       const rescue = healCounters.get(String(id))?.lastRescue || w.usedLastHeal;
-      if (rescue) {
+      if (rescue && side !== null) {
         w.usedLastHeal = true;
         const rescueOutput = belongsToAlly(id,w) ? allyRescue : enemyRescue;
         rescueOutput.push({id:'legbon_lastheal_used', friendlyName:'Ostatni ratunek — wykorzystany',
@@ -634,13 +646,13 @@
     if (me?.disabled) critical.push(`<div class="warn">Utrata tury (${esc(me.disableSource)})</div>`);
 
     if (me?.stunned) critical.push(`<div class="warn">Stun: ${me.stunned}</div>`);
-    const queueHtml = queue.map(w => `<span class="pill ${w.team===ownTeam?'ally':'enemy'}">${esc(w.name)}</span>`).join('') || '<span class="muted">Brak danych kolejki</span>';
+    const queueHtml = queue.map(w => `<span class="pill ${String(w.team)===String(ownTeam)?'ally':'enemy'}">${esc(w.name)}</span>`).join('') || '<span class="muted">Brak danych kolejki</span>';
     const effectHtml = (list) => list.map(e => `<div><span class="gold">${esc(e.warriorName)}:</span> <span class="${e.own?'own':''}">${esc(e.friendlyName || e.name)}</span>${e.maxDuration ? ` <span class="muted">(${Math.max(0,Number(e.remaining ?? (e.maxDuration-e.elapsed)))} tur)</span>` : ''}</div>`).join('') || '<span class="muted">Brak rozpoznanych efektów</span>';
     body.innerHTML = `
       <div class="row fr-header"><span class="gold">TitanHelper</span></div>
       
       ${settings.showCriticalInfo?`<div class="section"><div class="gold">Ważne informacje</div>${critical.join('')||'<span class="muted">Brak</span>'}</div>`:''}
-      ${settings.showTeamEffects?`<div class="section"><div class="gold">Efekty Twojej drużyny</div>${effectHtml(ally)}</div><div class="section"><div class="gold">Efekty przeciwników</div>${effectHtml(enemy)}</div>`:''}
+      ${settings.showTeamEffects?`<div class="section"><div class="gold">Efekty Twojej drużyny</div>${effectHtml(ally)}</div><div class="section"><div class="gold">Efekty przeciwników</div>${effectHtml(enemy)}</div>${unknown.length ? `<div class="section"><div class="gold">Efekty — nieustalona drużyna</div>${effectHtml(unknown)}</div>` : ''}`:''}
       ${state.active && (allyRescue.length || enemyRescue.length) ? `<div class="section"><div class="gold">Ostatni ratunek — wykorzystany</div>${allyRescue.length ? `<div class="gold">Twoja drużyna</div>${effectHtml(allyRescue)}` : ''}${enemyRescue.length ? `<div class="gold">Przeciwnicy</div>${effectHtml(enemyRescue)}` : ''}</div>` : ''}
       ${settings.showHealingCounters && allyHealing ? `<div class="section"><div class="gold">Leki Twojej drużyny</div>${allyHealing}</div>` : ''}
       ${settings.showHealingCounters && enemyHealing ? `<div class="section"><div class="gold">Leki drużyny przeciwnej</div>${enemyHealing}</div>` : ''}
@@ -659,13 +671,13 @@
     parseLog,
     getDiagnostics: () => ({receivedLogs, trackedWarriors:effectState.size, trackedEffects:[...effectState.values()].reduce((n,v)=>n+v.effects.size,0), logKeys:[...observedLogKeys.entries()].sort((a,b)=>b[1]-a[1]).slice(0,25)}),
     getHealingCounters: () => [...healCounters.entries()].map(([id,v])=>({id,...v})),
-    getEffectDebug: () => ({version:'0.5.40',recentEffectLogs:[...recentEffectLogs],skillIds:[...observedSkillIds],turnActions:recentTurnLogs.slice(-15),actionCounts:[...lastActionMarkers],warriors:Object.values(state.warriors).map(w=>({id:w.id,name:w.name,team:w.team}))}),
+    getEffectDebug: () => ({version:'0.5.41',recentEffectLogs:[...recentEffectLogs],skillIds:[...observedSkillIds],turnActions:recentTurnLogs.slice(-15),actionCounts:[...lastActionMarkers],warriors:Object.values(state.warriors).map(w=>({id:w.id,name:w.name,team:w.team}))}),
     getTrackedEffects: () => [...effectState.entries()].map(([id,v]) => ({id, effects:[...v.effects.values()]})),
     getDisplayedEffects: () => Object.values(state.warriors).map(w => ({id:w.id, name:w.name, nativeCount:w.effects?.length || 0, displayed:displayEffects(w).map(e => e.friendlyName || e.name)})),
     getState: () => typeof structuredClone === "function" ? structuredClone(state) : JSON.parse(JSON.stringify(state)),
     open: () => { localStorage.setItem('fr_manager_th_visible','true'); if (!win) nativeWindow(); else win.show?.(); installControls(); render(); },
     close: () => { localStorage.setItem('fr_manager_th_visible','false'); win?.hide?.(); },
-    version: '0.5.40'
+    version: '0.5.41'
   };
   window.__FROST_REAPER_TITAN__ = api;
   window.FrostReaperTitan = api;
@@ -696,13 +708,13 @@
     if (!fight || typeof fight !== 'object') return;
     if (!('w' in fight) && !('m' in fight) && !('turns_warriors' in fight) && !('init' in fight) && !('close' in fight)) return;
     try {
-      if (fight.myteam !== undefined) state.ownTeam = Number(fight.myteam);
-      if (state.ownTeam === 1 || state.ownTeam === 2) state.enemyTeam = state.ownTeam === 1 ? 2 : 1;
+      if (fight.myteam !== undefined) state.ownTeam = validTeam(fight.myteam) ?? state.ownTeam;
+      if (state.ownTeam === "1" || state.ownTeam === "2") state.enemyTeam = state.ownTeam === "1" ? "2" : "1";
       if (fight.w && typeof fight.w === 'object') {
         const normalized = {};
         for (const [id, data] of Object.entries(fight.w)) {
           if (!data || typeof data !== 'object') continue;
-          normalized[id] = { ...data, id, name: data.name || data.nick, team: Number(data.team), hp: data.hp };
+          normalized[id] = { ...data, id, name: data.name || data.nick, team: validTeam(data.team) ?? undefined, hp: data.hp };
         }
         fight = { ...fight, w: normalized };
       }
@@ -772,9 +784,9 @@
       } else if (Number.isFinite(Number(hp))) parts.push(`<div class="fr-gold">HP: ${esc(hp)}</div>`);
     }
     if (settings.showEnemyArmor) {
-      const hero = state.warriors[String(window.hero?.d?.id ?? window.hero?.id ?? '')];
+      const hero = state.warriors[heroIdNow()];
       const myTeam = hero?.team ?? state.ownTeam;
-      if (String(w.id) !== String(window.hero?.d?.id ?? window.hero?.id ?? '') &&
+      if (String(w.id) !== heroIdNow() &&
           (myTeam == null || String(w.team) !== String(myTeam))) {
         const armor = typeof w.armor === 'object' && w.armor !== null
           ? (w.armor.current ?? w.armor.cur ?? w.armor.value) : w.armor;
@@ -782,9 +794,9 @@
       }
     }
     if (settings.showEnemyResources) {
-      const hero = state.warriors[String(window.hero?.d?.id ?? window.hero?.id ?? '')];
+      const hero = state.warriors[heroIdNow()];
       const myTeam = hero?.team ?? state.ownTeam;
-      const isEnemy = String(w.id) !== String(window.hero?.d?.id ?? window.hero?.id ?? '') &&
+      const isEnemy = String(w.id) !== heroIdNow() &&
         myTeam != null && w.team != null && String(w.team) !== String(myTeam);
       if (isEnemy) {
         for (const [label, resource] of [['Mana',w.mana],['Energia',w.energy]]) {
@@ -809,7 +821,7 @@
     if (settings.showTeamEffects) {
       const effects = displayEffects(w);
       for (const e of effects) {
-        if (/legbon_holytouch|dotyk anioła/i.test(`${e.name || ''} ${e.friendlyName || ''}`)) continue;
+        
         const cls = e.casterTeam != null && w.team != null && String(e.casterTeam) === String(w.team) ? 'fr-good' : 'fr-bad';
         const remaining = e.remaining ?? (e.maxDuration != null ? e.maxDuration - (e.elapsed || 0) : null);
         parts.push(`<div class="${cls}">${esc(e.friendlyName || e.name)}${remaining != null ? ` (${Math.max(0, Number(remaining))} tur)` : ''}</div>`);
@@ -835,7 +847,7 @@
       if (original && !original.includes('<frostReaperEffects>')) tipBase.set(el, original);
       const base = (tipBase.get(el) || original).replace(/<frostReaperEffects>[\s\S]*?<\/frostReaperEffects>/g, '');
       const effects = displayEffects(w);
-      const lines = effects.filter(e => !/legbon_holytouch|dotyk anioła/i.test(`${e.name || ''} ${e.friendlyName || ''}`)).map(e => {
+      const lines = effects.map(e => {
         const remaining = e.remaining ?? (e.maxDuration != null ? e.maxDuration - (e.elapsed || 0) : null);
         return `<div style="color:#e8c16b">${esc(e.friendlyName || e.name)}${remaining != null ? ` — ${Math.max(0,Number(remaining))} tur` : ''}</div>`;
       });
