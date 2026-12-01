@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Frost Reaper - Menedzer dodatkow
 // @namespace    frost-reaper
-// @version      0.5.10
+// @version      0.5.11
 // @updateURL    https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @downloadURL  https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @description  Frost Reaper Manager z wbudowana Ulepszarka (jeden skrypt).
@@ -23,8 +23,8 @@
   const AUTO_F_PREFIX = 'fr_manager_auto_f_v1_';
   const AUTO_PANEL_PREFIX = 'fr_manager_auto_panel_visible_v1_';
   const AUTO_LEVEL_PREFIX = 'fr_manager_auto_x_level_range_v1_';
-  const AUTO_X_INTERVAL = 100;
-  const AUTO_X_COOLDOWN = 900;
+  const AUTO_X_INTERVAL = 50;
+  const AUTO_X_COOLDOWN = 350;
   const AUTO_F_INTERVAL = 180;
   let autoXLastAttack = 0;
   let autoXLastTarget = '';
@@ -209,7 +209,7 @@
     const contains = (collection, target) => Array.isArray(collection)
       ? collection.some(x => String(x) === target)
       : Boolean(collection && collection[target] === true);
-    if (contains(character.enemies, id)) return false;
+    if (![1, 3].includes(Number(d.relation))) return true;
     if (contains(character.friends, id)) return true;
     if (clan && ownClan) {
       const relations = social.clans?.[JSON.stringify([world, ownClan])];
@@ -219,33 +219,50 @@
     // Pozostali gracze, w tym bez klanu, sa potencjalnymi celami.
     return false;
   }
+  function autoXPartyIds(E){
+    const party = E?.party;
+    if (typeof party?.isPartyPlayers !== 'function') return null;
+    if (!party.isPartyPlayers()) return new Set();
+    const members = party.getMembers?.();
+    if (!(members instanceof Map) || !members.size) return null;
+    return new Set(Array.from(members.keys(), String));
+  }
   function autoXTick(){
     try {
       if (!autoXEnabled()) return;
       const E = window.Engine;
       const hero = E?.hero?.d;
-      if (!hero || E?.battle?.show || !E?.others?.getDrawableList || typeof E?.hero?.atackNearPlayer !== 'function') return;
+      if (!hero || E?.battle?.show || !E?.others?.getDrawableList || typeof E?.hero?.heroAtackRequest !== 'function') return;
       const mapPvP = Number(E?.map?.d?.pvp);
       if (!(mapPvP === 2 || (mapPvP === 1 && Number(hero.pvp) === 1))) return;
-      const x = Number(hero.x), y = Number(hero.y);
-      if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-      const nearby = (E.others.getDrawableList() || []).filter(p => {
-        if (!p?.isPlayer || !p.d || String(p.d.id) === String(hero.id)) return false;
-        const px = Number(p.d.x), py = Number(p.d.y);
-        return Number.isFinite(px) && Number.isFinite(py) && Math.abs(px-x)+Math.abs(py-y) <= 2;
-      });
-      if (nearby.length !== 1) return; // native X moze wybrac inny cel
-      const target = nearby[0];
-      const targetLevel = Number(target.d?.lvl ?? target.d?.level);
-      const levelRange = autoLevelRange();
-      if (!Number.isFinite(targetLevel) || targetLevel < levelRange.min || targetLevel > levelRange.max) return;
-      if (autoXIsProtected(target, hero, autoXRelationState())) return;
-      const targetId = String(target.d.id);
       const now = Date.now();
       if (now - autoXLastAttack < AUTO_X_COOLDOWN) return;
+      const party = autoXPartyIds(E);
+      if (!party) return;
+      const x = Number(hero.x), y = Number(hero.y);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+      const social = autoXRelationState(), range = autoLevelRange();
+      const eligible = p => {
+        if (!p?.isPlayer || !p.d || party.has(String(p.d.id))) return false;
+        const dx = Math.abs(Number(p.d.x)-x), dy = Math.abs(Number(p.d.y)-y);
+        const lvl = Number(p.d.lvl ?? p.d.level);
+        return dx <= 2 && dy <= 2 && Number.isFinite(lvl) && lvl >= range.min && lvl <= range.max && !autoXIsProtected(p, hero, social);
+      };
+      const distance = p => (Number(p.d.x)-x)**2 + (Number(p.d.y)-y)**2;
+      const target = (E.others.getDrawableList() || []).filter(eligible).sort((a,b) => distance(a)-distance(b))[0];
+      if (!target) return;
+      const id = String(target.d.id);
+      const as = window.AutoSkillPvP;
+      if (typeof as?.opponentDetected === 'function') {
+        try { as.opponentDetected(target.getProf?.(), target.getNick?.(), target.d); }
+        catch (error) { console.warn('[FR AUTO X] AutoSkill:', error); }
+      }
+      const latestParty = autoXPartyIds(E);
+      const latest = (E.others.getDrawableList() || []).find(p => String(p?.d?.id) === id);
+      if (!latestParty || latestParty.has(id) || !eligible(latest) || autoXIsProtected(latest, hero, autoXRelationState()) || E.battle?.show) return;
       autoXLastAttack = now;
-      autoXLastTarget = targetId;
-      E.hero.atackNearPlayer();
+      autoXLastTarget = id;
+      E.hero.heroAtackRequest(latest.d.id, false);
     } catch (error) {
       console.warn('[Frost Reaper AUTO X] Blad skanowania:', error);
     }
@@ -4619,8 +4636,8 @@ window.__FR_START_UPGRADE__ = function(){
             detectInterface() === 'unknown' ||
             !loadedHeroId
         ) {
-            if (++initAttempts <= 120) setTimeout(initialize, 1000);
-            else console.warn('[FR Ulepszarka] Silnik gry nie był gotowy — moduł nie uruchomił się.');
+            ++initAttempts;
+            setTimeout(initialize, initAttempts <= 120 ? 1000 : 5000);
             return;
         }
 
