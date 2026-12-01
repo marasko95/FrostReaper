@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Frost Reaper - Menedzer dodatkow
 // @namespace    frost-reaper
-// @version      0.5.23
+// @version      0.5.24
 // @updateURL    https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @downloadURL  https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @description  Frost Reaper Manager z wbudowana Ulepszarka (jeden skrypt).
@@ -1517,7 +1517,7 @@
   const css = document.createElement('style');
   css.textContent = `
     /* Osobny dodatek podpisow kamieni E2. */
-    .fr-manager-stone-label{position:absolute!important;bottom:0!important;left:1px!important;right:1px!important;z-index:7!important;pointer-events:none!important;color:#ffdb85!important;background:rgba(16,14,11,.88)!important;border-radius:2px!important;font:900 9px/11px Arial,sans-serif!important;overflow:hidden!important;text-align:center!important;white-space:nowrap!important;letter-spacing:-.3px!important;text-shadow:0 1px 2px #000!important}
+    .fr-manager-stone-label{position:absolute!important;bottom:0!important;left:1px!important;right:1px!important;z-index:7!important;pointer-events:none!important;color:#ffdb85!important;background:rgba(16,14,11,.88)!important;border-radius:2px!important;font:900 8px/10px Arial,sans-serif!important;overflow:hidden!important;text-align:center!important;white-space:nowrap!important;letter-spacing:-.3px!important;text-shadow:0 1px 2px #000!important}
     .fr-manager-stone-label[data-kind="kolos"]{color:#79d9ff!important}
     .fr-manager-stone-label[data-kind="tytan"]{color:#e493ff!important}
     .fr-manager-stone-label[data-kind="mixed"]{color:#ddd!important}
