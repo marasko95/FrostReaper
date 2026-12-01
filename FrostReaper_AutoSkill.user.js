@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Frost Reaper - Auto Skill PvP
 // @namespace    https://autoskill-pvp.local/
-// @version      2.6.6
+// @version      2.6.8
 // @description  AutoSkill PvP — Frost Reaper Gothic Edition + Group Build
 // @match        https://*.margonem.pl/*
 // @match        https://*.margonem.com/*
@@ -459,6 +459,7 @@
 
             return {
                 inParty,
+                onMap: (E.others?.getDrawableList?.() || []).some(p => p?.isPlayer && otherMembers.includes(String(p.d?.id ?? ''))),
                 count: inParty
                     ? Math.min(10, otherMembers.length + (ownId ? 1 : 0))
                     : 1
@@ -728,7 +729,7 @@
         save();
 
         if (!config.enabled) {
-            lastNearbyPlayer = null;
+            clearPvPTarget();
             setStatus("Automatyzacja wyłączona.");
             return;
         }
@@ -775,7 +776,7 @@
             // Zestaw grupowy jest zarezerwowany WYŁĄCZNIE dla rzeczywistej grupy.
             // Dotyczy też przywracania po PvP i po opuszczeniu grupy.
             const reservedGroupId = Number(config.groupBuild);
-            if (reservedGroupId >= 1 && id === reservedGroupId && !getPartyInfo().inParty) {
+            if (reservedGroupId >= 1 && id === reservedGroupId && !getPartyInfo().inParty && reason !== "restore-after-party") {
                 console.warn('[AutoSkill PvP] Zablokowano zestaw grupowy poza grupą:', {id, reason});
                 setStatus('Zablokowano zestaw grupowy poza grupą: ' + getBuildLabel(id));
                 return false;
@@ -802,7 +803,7 @@
 
             // Nie wysyłaj tej samej prośby kilkanaście razy zanim gra ją potwierdzi.
             const now = Date.now();
-            if (lastBuildRequest.id === id && now - lastBuildRequest.at < BUILD_RETRY_MS) return true;
+            if (lastBuildRequest.id != null && Number(C.getCurrentId()) !== lastBuildRequest.id && now - lastBuildRequest.at < BUILD_RETRY_MS) return false;
             R.setCurrentBuildId(id);
             lastBuildRequest = {id,at:now};
 
@@ -832,6 +833,8 @@
     const BUILD_RETRY_MS = 850;
     // PvP nigdy nie przywraca zestawu. Powrot jest dozwolony tylko po rozpadzie grupy.
     let pvpTargetKey = null;
+    let confirmedFightKey = null;
+    function clearPvPTarget() { lastNearbyPlayer = null; pvpTargetKey = null; pvpTargetStableSince = 0; }
     let pvpTargetStableSince = 0;
     let battleTargetLockUntil = 0;
     const BATTLE_TARGET_LOCK_MS = 2500;
@@ -845,58 +848,32 @@
     function applyGroupBuild() {
         try {
             const party = getPartyInfo();
-            if (!party.inParty) {
-                if (wasInParty) {
-                    wasInParty = false;
-                    groupBuildLastApplied = null;
-                    pendingRestoreBuild = prePartyBuild;
-                    prePartyBuild = null;
-                    lastNearbyPlayer = null;
-                    setStatus('Grupa opuszczona — przywracanie poprzedniego zestawu...');
-                }
-                if (pendingRestoreBuild != null) {
-                    if (window.Engine?.battle?.show) return false;
-                    const restoreId = pendingRestoreBuild;
-                    if (Number(config.groupBuild) === restoreId && restoreId > 0) {
-                        pendingRestoreBuild = null;
-                        setStatus('Pominięto przywrócenie zestawu grupowego poza grupą.');
-                        return false;
-                    }
-                    if (currentBuildId() === restoreId) {
-                        pendingRestoreBuild = null;
-                        setStatus('Przywrócono zestaw sprzed grupy: ' + getBuildLabel(restoreId));
-                        return true;
-                    }
-                    if (!config.enabled) return false;
-                    if (setBuildDirect(restoreId,'restore-after-party')) {
-                        setStatus('Przywracanie zestawu sprzed grupy: ' + getBuildLabel(restoreId));
-                        return true;
-                    }
-                }
-                return false;
-            }
-            if (!wasInParty) {
-                // Zapis tylko przy pierwszym wejściu, nigdy podczas kolejnych odświeżeń.
-                prePartyBuild = currentBuildId();
+            if (party.inParty && !wasInParty) {
+                prePartyBuild = pendingRestoreBuild ?? currentBuildId();
+                if (prePartyBuild == null) return false;
                 pendingRestoreBuild = null;
                 wasInParty = true;
-                lastNearbyPlayer = null;
+                clearPvPTarget();
             }
-            if (!config.enabled) return false;
+            if (!party.inParty && wasInParty) {
+                wasInParty = false;
+                pendingRestoreBuild = prePartyBuild;
+                prePartyBuild = null;
+                clearPvPTarget();
+            }
+            if (!config.enabled || window.Engine?.battle?.show) return false;
             const groupBuild = Number(config.groupBuild);
-            if (!Number.isInteger(groupBuild) || groupBuild < 1 || groupBuild > 9) {
-                setStatus('Grupa (' + party.count + '/10) — nie wybrano buildu grupowego.');
-                return false;
-            }
-            if (currentBuildId() === groupBuild) {
-                groupBuildLastApplied = groupBuild;
+            const useGroup = party.inParty && party.onMap && groupBuild >= 1 && groupBuild <= 9;
+            const desired = useGroup ? groupBuild : party.inParty ? prePartyBuild : pendingRestoreBuild;
+            if (desired == null) return false;
+            // Nie uznawaj powrotu za zakonczony, gdy poprzednia zmiana nadal oczekuje.
+            if (lastBuildRequest.id != null && currentBuildId() !== lastBuildRequest.id && Date.now() - lastBuildRequest.at < BUILD_RETRY_MS) return false;
+            if (currentBuildId() === desired) {
+                if (!party.inParty) pendingRestoreBuild = null;
                 return true;
             }
-            const success = setBuildDirect(groupBuild,'group');
-            if (success) {
-                groupBuildLastApplied = groupBuild;
-                setStatus('GRUPA (' + party.count + '/10) — ' + getBuildLabel(groupBuild));
-            }
+            const success = setBuildDirect(desired, useGroup ? 'group' : 'restore-after-party');
+            if (success) setStatus((useGroup ? 'GRUPA — ' : 'Przywracanie UM sprzed grupy — ') + getBuildLabel(desired));
             return success;
         } catch (e) {
             console.error('[AutoSkill PvP] Błąd buildu grupowego:',e);
@@ -963,6 +940,8 @@
                 return false;
             }
 
+            // Nowy cel PvP ma pierwszeństwo przed nieaktualnym powrotem po grupie.
+            if (pendingRestoreBuild != null || wasInParty) return false;
             const success = setBuildDirect(id, "pvp");
             if (success) {
                 setStatus("Zmiana zestawu: " + getBuildLabel(id) + ".");
@@ -983,6 +962,13 @@
 
     function opponentDetected(professionValue, nick, playerData, confirmedBattle = false) {
         if (!config.enabled) return;
+        if (pendingRestoreBuild != null || (wasInParty && !getPartyInfo().inParty)) { applyGroupBuild(); return; }
+        if (!confirmedBattle && (window.Engine?.battle?.show || Date.now() < battleTargetLockUntil)) return;
+        if (!confirmedBattle) {
+            const id = String(normalizePlayerData(playerData).id ?? "");
+            const live = (window.Engine?.others?.getDrawableList?.() || []).find(p => p?.isPlayer && String(p.d?.id ?? "") === id);
+            if (!id || !live) { clearPvPTarget(); return; }
+        }
 
         // Jeśli jesteśmy w grupie, nie dobieramy buildu przeciwnika.
         // Build grupowy ma zawsze pierwszeństwo.
@@ -1043,18 +1029,19 @@
 
     function checkNearbyPlayers() {
         try {
-            if (!config.enabled) return;
+            if (!config.enabled) { clearPvPTarget(); return; }
+            if (pendingRestoreBuild != null || (wasInParty && !getPartyInfo().inParty)) { applyGroupBuild(); clearPvPTarget(); return; }
+            if (!window.Engine?.battle?.show && Date.now() >= battleTargetLockUntil) confirmedFightKey = null;
 
             // W grupie nie skanujemy przeciwników do zmiany buildu PvP.
             if (getPartyInfo().inParty) {
                 applyGroupBuild();
-                lastNearbyPlayer = null;
+                clearPvPTarget();
                 return;
             }
 
             if (!canAutoSwitchForPvP()) {
-                lastNearbyPlayer = null;
-                pvpTargetKey = null;
+                clearPvPTarget();
                 return;
             }
 
@@ -1111,15 +1098,13 @@
             const radius = soloEnemy ? Infinity : CROWDED_DETECTION_RADIUS;
             const candidates = mapEnemies.filter(p => p.distance <= radius);
             if (!candidates.length) {
-                lastNearbyPlayer = null;
-                pvpTargetKey = null;
+                clearPvPTarget();
                 return;
             }
             const target = candidates[0];
             // Przy rownej odleglosci nie wybieraj losowo celu/profesji.
             if (candidates.length > 1 && candidates[1].distance === target.distance) {
-                lastNearbyPlayer = null;
-                pvpTargetKey = null;
+                clearPvPTarget();
                 setStatus('Kilku przeciwnikow rownie blisko — czekam na pewny cel.');
                 return;
             }
@@ -1129,9 +1114,9 @@
                 pvpTargetKey = targetKey;
                 pvpTargetStableSince = Date.now();
                 lastNearbyPlayer = null;
-                if (!soloEnemy) return;
+                if (!soloEnemy || lastBuildRequest.id != null) return;
             }
-            if (!soloEnemy && Date.now() - pvpTargetStableSince < PVP_TARGET_STABILITY_MS) return;
+            if ((!soloEnemy || lastBuildRequest.id != null) && Date.now() - pvpTargetStableSince < PVP_TARGET_STABILITY_MS) return;
 
             // Ponów, jeśli gra nie zastosowała poprzedniego zestawu.
             const desiredBuild = Number(config.mappings[target.profession] || 1);
@@ -1345,12 +1330,15 @@
                             profession: enemy.prof
                         });
 
+                        if (confirmedFightKey !== String(enemyId)) {
+                        confirmedFightKey = String(enemyId);
                         opponentDetected(
                             enemy.prof,
                             nick,
                             playerData,
                             true
                         );
+                        }
                     } else if (enemies.length > 1) {
                         battleTargetLockUntil = Date.now() + BATTLE_TARGET_LOCK_MS;
                         setStatus('Walka z wieloma przeciwnikami — nie zgaduję zestawu.');
@@ -1405,7 +1393,7 @@
 
     save();
 
-    console.log("[AutoSkill PvP] Wersja 2.6.6 FROST REAPER załadowana.");
+    console.log("[AutoSkill PvP] Wersja 2.6.8 FROST REAPER załadowana.");
     console.log("[AutoSkill PvP] Nazwy zestawów:", getBuildNames());
     console.log("[AutoSkill PvP] Stan grupy:", getPartyInfo());
     console.log("[AutoSkill PvP] Build grupowy:", config.groupBuild);
