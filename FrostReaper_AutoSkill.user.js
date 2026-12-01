@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Frost Reaper - Auto Skill PvP
 // @namespace    https://autoskill-pvp.local/
-// @version      2.6.8
+// @version      2.6.9
 // @description  AutoSkill PvP — Frost Reaper Gothic Edition + Group Build
 // @match        https://*.margonem.pl/*
 // @match        https://*.margonem.com/*
@@ -16,32 +16,25 @@
 
     if (window.autoSkillPvPLoaded) return;
 
+    // Czekaj na komplet danych, nie tylko na obiekt hero.d.
     let gameStartAttempts = 0;
-
     const gameStartTimer = setInterval(function () {
+        if (window.autoSkillPvPLoaded) { clearInterval(gameStartTimer); return; }
         gameStartAttempts++;
-
         const E = window.Engine;
-
-        const isGameReady =
-            E &&
-            E.hero &&
-            E.hero.d &&
-            E.buildsManager &&
-            E.others;
-
-        if (isGameReady) {
-            clearInterval(gameStartTimer);
-
-            if (window.autoSkillPvPLoaded) return;
-
-            window.autoSkillPvPLoaded = true;
-            startAutoSkillPvP();
+        if (!String(E?.hero?.d?.id ?? '').trim() || !String(E?.hero?.d?.account ?? '').trim() ||
+            !E?.others || !document.body || !document.head ||
+            typeof E?.buildsManager?.getBuildsCommons !== 'function' ||
+            typeof E?.buildsManager?.getBuildsRequests !== 'function') {
+            if (gameStartAttempts % 60 === 0) console.info('[AutoSkill PvP] Oczekiwanie na dane postaci i silnik gry.');
             return;
         }
-
-        if (gameStartAttempts >= 240) {
-            clearInterval(gameStartTimer);
+        clearInterval(gameStartTimer);
+        try {
+            startAutoSkillPvP();
+            window.autoSkillPvPLoaded = !!window.AutoSkillPvP;
+        } catch (error) {
+            console.error('[AutoSkill PvP] Błąd inicjalizacji:', error);
         }
     }, 500);
 
@@ -1391,9 +1384,10 @@
         }
     };
 
+    window.__FROST_REAPER_MANAGER__?.refresh?.();
     save();
 
-    console.log("[AutoSkill PvP] Wersja 2.6.8 FROST REAPER załadowana.");
+    console.log("[AutoSkill PvP] Wersja 2.6.9 FROST REAPER załadowana.");
     console.log("[AutoSkill PvP] Nazwy zestawów:", getBuildNames());
     console.log("[AutoSkill PvP] Stan grupy:", getPartyInfo());
     console.log("[AutoSkill PvP] Build grupowy:", config.groupBuild);
