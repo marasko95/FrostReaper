@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Frost Reaper - Menedzer dodatkow
 // @namespace    frost-reaper
-// @version      0.5.16
+// @version      0.5.18
 // @updateURL    https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @downloadURL  https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @description  Frost Reaper Manager z wbudowana Ulepszarka (jeden skrypt).
@@ -23,8 +23,8 @@
   const AUTO_F_PREFIX = 'fr_manager_auto_f_v1_';
   const AUTO_PANEL_PREFIX = 'fr_manager_auto_panel_visible_v1_';
   const AUTO_LEVEL_PREFIX = 'fr_manager_auto_x_level_range_v1_';
-  const AUTO_X_INTERVAL = 200;
-  const AUTO_X_COOLDOWN = 2000;
+  const AUTO_X_INTERVAL = 100;
+  const AUTO_X_COOLDOWN = 900;
   const AUTO_F_INTERVAL = 180;
   let autoXLastAttack = 0;
   let autoXLastTarget = '';
@@ -261,7 +261,7 @@
       }
       const E = window.Engine;
       const hero = E?.hero?.d;
-      if (!hero || E?.battle?.show || !E?.others?.getDrawableList || typeof E?.hero?.heroAtackRequest !== 'function') return;
+      if (!hero || battleActive() || !E?.others?.getDrawableList || typeof E?.hero?.atackNearPlayer !== 'function') return;
       const mapPvP = Number(E?.map?.d?.pvp);
       if (!(mapPvP === 2 || (mapPvP === 1 && Number(hero.pvp) === 1))) return;
       const now = Date.now();
@@ -275,24 +275,21 @@
         if (!p?.isPlayer || !p.d || party.has(String(p.d.id))) return false;
         const dx = Math.abs(Number(p.d.x)-x), dy = Math.abs(Number(p.d.y)-y);
         const lvl = Number(p.d.lvl ?? p.d.level);
-        return dx <= 2 && dy <= 2 && Number.isFinite(lvl) && lvl >= range.min && lvl <= range.max && !autoXIsProtected(p, hero, social);
+        return dx + dy <= 2 && Number.isFinite(lvl) && lvl >= range.min && lvl <= range.max && !autoXIsProtected(p, hero, social);
       };
-      const distance = p => (Number(p.d.x)-x)**2 + (Number(p.d.y)-y)**2;
-      const target = (E.others.getDrawableList() || []).filter(eligible).sort((a,b) => distance(a)-distance(b))[0];
-      if (!target) return;
+      // Zasieg celu jak w v0.5.7; szersza strefa tylko do blokowania niejednoznacznego wyboru.
+      const nearby = () => (E.others.getDrawableList() || []).filter(p => p?.isPlayer && p.d && String(p.d.id) !== String(hero.id) && Math.abs(Number(p.d.x)-x) <= 2 && Math.abs(Number(p.d.y)-y) <= 2);
+      const players = nearby();
+      if (players.length !== 1 || !eligible(players[0])) return;
+      const target = players[0];
       const id = String(target.d.id);
-      const as = window.AutoSkillPvP;
-      if (typeof as?.opponentDetected === 'function') {
-        try { as.opponentDetected(target.getProf?.(), target.getNick?.(), target.d); }
-        catch (error) { console.warn('[FR AUTO X] AutoSkill:', error); }
-      }
       const latestParty = autoXPartyIds(E);
-      const latest = (E.others.getDrawableList() || []).find(p => String(p?.d?.id) === id);
-      if (!latestParty || latestParty.has(id) || !eligible(latest) || autoXIsProtected(latest, hero, autoXRelationState()) || E.battle?.show) return;
+      const latest = nearby();
+      if (!latestParty || latestParty.has(id) || latest.length !== 1 || String(latest[0].d.id) !== id || !eligible(latest[0]) || autoXIsProtected(latest[0], hero, autoXRelationState()) || battleActive()) return;
       autoXLastAttack = now;
       autoXLastTarget = id;
       autoXPending = true;
-      E.hero.heroAtackRequest(latest.d.id, false);
+      E.hero.atackNearPlayer();
     } catch (error) {
       console.warn('[Frost Reaper AUTO X] Blad skanowania:', error);
     }
