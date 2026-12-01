@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Frost Reaper - Menedzer dodatkow
 // @namespace    frost-reaper
-// @version      0.5.7
+// @version      0.5.8
 // @updateURL    https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @downloadURL  https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @description  Frost Reaper Manager z wbudowana Ulepszarka (jeden skrypt).
@@ -30,6 +30,7 @@
   let autoXLastTarget = '';
   let autoFHandledBattle = false;
   let autoFCharacter = null;
+  let autoFBattleSince = 0;
   function autoXCharacterKey(){
     const hero = window.Engine?.hero?.d;
     if (!hero?.id) return null;
@@ -95,109 +96,55 @@
   }
   function battleActive(){
     const battle = window.Engine?.battle;
-    // Nie uruchamiaj F na podstawie samego istnienia obiektu battle.
-    return battle?.show === true || battle?.show === 1 || battle?.show === 'true';
+    if (typeof battle?.show === 'function') return Boolean(battle?.d?.id);
+    if (battle?.show != null) return Boolean(battle.show && battle.show !== 'false' && battle.show !== '0');
+    return Boolean(battle?.d?.id || window.g?.battle);
   }
   function autoFTick(){
-    // One F press per battle. Reset only when the battle ends or character changes.
     const character = autoXCharacterKey();
     if (character !== autoFCharacter) {
       autoFCharacter = character;
       autoFHandledBattle = false;
+      autoFBattleSince = 0;
     }
     if (!battleActive()) {
       autoFHandledBattle = false;
+      autoFBattleSince = 0;
       return;
     }
-    if (autoFHandledBattle || !autoFEnabled()) return;
+    if (!autoFBattleSince) autoFBattleSince = Date.now();
+    if (autoFHandledBattle || !autoFEnabled() || Date.now() - autoFBattleSince < 350) return;
     const active = document.activeElement;
-    if (active?.matches?.('input,textarea,select,[contenteditable="true"]') || active?.closest?.('[contenteditable="true"]')) return;
-    // Latch before dispatch: never toggle AUTO back off in the same battle.
+    if (active?.closest?.('#fr-auto-xf-panel') && active.matches('input[type="checkbox"]')) active.blur();
+    else if (active?.matches?.('input,textarea,select') || active?.isContentEditable) return;
     autoFHandledBattle = true;
+    const target = document.activeElement || document.body || document;
     for (const type of ['keydown','keyup']) {
-      document.dispatchEvent(new KeyboardEvent(type, {key:'f',code:'KeyF',keyCode:70,which:70,bubbles:true,cancelable:true}));
+      const event = new KeyboardEvent(type, {key:'f',code:'KeyF',keyCode:70,which:70,bubbles:true,cancelable:true});
+      for (const prop of ['keyCode','which']) if (event[prop] !== 70) Object.defineProperty(event,prop,{get:()=>70});
+      target.dispatchEvent(event);
     }
   }
   setInterval(autoFTick, AUTO_F_INTERVAL);
   let autoPanel = null;
-  const AUTO_PANEL_POSITION_KEY = 'fr_manager_auto_xf_position_v3';
-  function enableAutoPanelDrag(panel){
-    if(panel.dataset.frDragReady) return;
-    panel.dataset.frDragReady='1';
-    const head=panel;
-    let drag=null;
-    const clamp=(n,min,max)=>Math.max(min,Math.min(n,max));
-    function place(left,top){
-      const x=clamp(left,0,Math.max(0,innerWidth-panel.offsetWidth));
-      const y=clamp(top,0,Math.max(0,innerHeight-panel.offsetHeight));
-      panel.style.setProperty('left',x+'px');
-      panel.style.setProperty('top',y+'px');
-      panel.style.setProperty('right','auto');
-      return {left:x,top:y};
-    }
-    try {
-      const saved=JSON.parse(localStorage.getItem(AUTO_PANEL_POSITION_KEY)||'null');
-      if(Number.isFinite(saved?.left)&&Number.isFinite(saved?.top)) place(saved.left,saved.top);
-    } catch(_) {}
-    head.addEventListener('pointerdown',e=>{
-      if(e.button!==0 || e.target.closest('input,label'))return;
-      const r=panel.getBoundingClientRect();
-      drag={id:e.pointerId,x:e.clientX,y:e.clientY,left:r.left,top:r.top};
-      head.setPointerCapture(e.pointerId);
-      e.preventDefault();
-    });
-    head.addEventListener('pointermove',e=>{
-      if(!drag||e.pointerId!==drag.id)return;
-      place(drag.left+e.clientX-drag.x,drag.top+e.clientY-drag.y);
-    });
-    function finish(e){
-      if(!drag||e.pointerId!==drag.id)return;
-      drag=null;
-      const r=panel.getBoundingClientRect();
-      try{localStorage.setItem(AUTO_PANEL_POSITION_KEY,JSON.stringify({left:Math.round(r.left),top:Math.round(r.top)}));}catch(_){}
-    }
-    head.addEventListener('pointerup',finish);
-    head.addEventListener('pointercancel',finish);
-  }
-  // Pozycja na wysokosci toreb, w waskim pasie miedzy statystykami a kamieniami.
+  // Panel nad siatka plecaka, po lewej stronie toreb.
   function positionAutoPanelAboveInventory(){
     if (!autoPanel || !autoPanel.isConnected || autoPanel.style.display === 'none') return;
-    try { if (localStorage.getItem(AUTO_PANEL_POSITION_KEY)) return; } catch (_) {}
-    const selectors = [
-      '.inventory-grid',
-      '[data-window-name="inventory"] .inventory-grid',
-      '#inventory .inventory-grid',
-      '.inventory-window .inventory-grid',
-      '[data-window-name="inventory"]',
-      '#inventory', '.inventory-window'
-    ];
-    let anchor = null;
-    for (const selector of selectors) {
-      const candidates = [...document.querySelectorAll(selector)].filter(node => {
-        if (autoPanel.contains(node)) return false;
-        const r = node.getBoundingClientRect();
-        const style = getComputedStyle(node);
-        return r.width >= 95 && r.width <= 480 && r.height >= 60 &&
-          r.left >= 0 && r.right <= innerWidth + 10 &&
-          r.top >= 0 && r.top < innerHeight &&
-          style.display !== 'none' && style.visibility !== 'hidden';
-      });
-      if (candidates.length) {
-        candidates.sort((a,b) => b.getBoundingClientRect().left - a.getBoundingClientRect().left);
-        anchor = candidates[0];
-        break;
-      }
-    }
-    if (!anchor) return;
-    const r = anchor.getBoundingClientRect();
+    const candidates = [...document.querySelectorAll('.inventory-grid')].map(node => ({node,r:node.getBoundingClientRect()})).filter(({node,r}) => {
+      const style = getComputedStyle(node);
+      return r.width >= 95 && r.width <= 480 && r.height >= 60 && r.left >= 0 && r.right <= innerWidth + 10 && r.top >= 0 && r.top < innerHeight && style.display !== 'none' && style.visibility !== 'hidden';
+    });
+    candidates.sort((a,b) => b.r.left - a.r.left || b.r.width - a.r.width);
+    if (!candidates.length) { autoPanel.style.visibility = 'hidden'; return; }
+    const r = candidates[0].r;
     const width = autoPanel.offsetWidth || 68;
-    const height = autoPanel.offsetHeight || 28;
-    // Panel przesuniety w prawo, do krawedzi ekwipunku; zapis recznego polozenia ma pierwszenstwo.
-    const left = Math.max(0, Math.min(Math.round(r.left + 4), innerWidth - width));
-    const top = Math.max(0, Math.min(Math.round(r.top - height - 9), innerHeight - height));
+    const height = autoPanel.offsetHeight || 38;
+    const left = Math.max(0, Math.min(Math.round(r.left + 6), innerWidth - width));
+    const top = Math.max(0, Math.min(Math.round(r.top - height - 6), innerHeight - height));
     autoPanel.style.setProperty('left', left + 'px');
     autoPanel.style.setProperty('top', top + 'px');
     autoPanel.style.setProperty('right', 'auto');
+    autoPanel.style.visibility = 'visible';
   }
   window.addEventListener('resize', positionAutoPanelAboveInventory);
   function syncAutoPanel(){
@@ -208,12 +155,12 @@
       autoPanel.id = 'fr-auto-xf-panel';
       autoPanel.innerHTML = '<label><span>AUTO X</span><input class="fr-auto-xf-toggle" type="checkbox" data-fr-auto="x"></label><label><span>AUTO F</span><input class="fr-auto-xf-toggle" type="checkbox" data-fr-auto="f"></label><div class="fr-auto-levels" title="Zakres poziomow celow AUTO X"><input type="number" min="1" max="500" data-fr-level="min" aria-label="Poziom od"><span>–</span><input type="number" min="1" max="500" data-fr-level="max" aria-label="Poziom do"></div>';
       document.body.appendChild(autoPanel);
-      enableAutoPanelDrag(autoPanel);
       autoPanel.addEventListener('change', ev => {
         if (ev.target?.dataset?.frLevel) { saveAutoLevelRange(); return; }
         const option = ev.target?.dataset?.frAuto;
         if (option === 'x') setAutoXEnabled(ev.target.checked);
         if (option === 'f') setAutoFEnabled(ev.target.checked);
+        if (option === 'x' || option === 'f') ev.target.blur();
         syncAutoPanel();
       });
     }
@@ -307,8 +254,7 @@
 
   const autoPanelCss = document.createElement('style');
   autoPanelCss.textContent = `
-    #fr-auto-xf-panel{position:fixed;right:15px;top:140px;z-index:10;width:68px;box-sizing:border-box;background:linear-gradient(150deg,#30291f,#191b20);border:1px solid #b38a4b;border-radius:4px;box-shadow:0 2px 5px #0009;color:#e8d7b2;font:700 7px/9px Arial,sans-serif;padding:1px 3px;touch-action:none;user-select:none;cursor:grab}
-    #fr-auto-xf-panel:active{cursor:grabbing}
+    #fr-auto-xf-panel{position:fixed;right:15px;top:140px;z-index:10;width:68px;box-sizing:border-box;background:linear-gradient(150deg,#30291f,#191b20);border:1px solid #b38a4b;border-radius:4px;box-shadow:0 2px 5px #0009;color:#e8d7b2;font:700 7px/9px Arial,sans-serif;padding:1px 3px;user-select:none;cursor:default}
     #fr-auto-xf-panel .fr-auto-levels{display:flex;align-items:center;gap:1px;margin-top:1px;border-top:1px solid #80623c;padding-top:1px}
     #fr-auto-xf-panel .fr-auto-levels input{width:24px;min-width:0;height:12px;padding:0;background:#191b20;color:#efcf84;border:1px solid #9b7c48;border-radius:2px;font:700 8px Arial;text-align:center;box-sizing:border-box;appearance:textfield;-moz-appearance:textfield}
     #fr-auto-xf-panel .fr-auto-levels input::-webkit-inner-spin-button,#fr-auto-xf-panel .fr-auto-levels input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
