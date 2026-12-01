@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Frost Reaper - TitanHelper module
 // @namespace    frost-reaper
-// @version      0.5.42
+// @version      0.5.44
 // @description  Niezależny moduł TitanHelper dla Frost Reaper (natywne okno Margonem).
 // @match        *://*.margonem.pl/*
 // @match        *://margonem.pl/*
@@ -26,6 +26,7 @@
     showEnemyArmor: false,
     showEnemyResources: false,
     settingsOpen: false,
+    collapsed: false,
     expandedQueue: false
   };
   let settings = { ...defaults };
@@ -35,6 +36,8 @@
   const save = () => localStorage.setItem(KEY, JSON.stringify(settings));
   const css = `
     .frost-reaper-window > .collapse{left:auto!important;right:7px!important;top:3px!important;position:absolute!important;transform:none!important;z-index:1000!important}
+    .frost-reaper-window.fr-th-collapsed .content{display:none!important}
+    .frost-reaper-window.fr-th-collapsed .fr-th{display:none!important}
     .fr-th{color:#f4ead0;font:12px/1.4 Arial,sans-serif;min-width:300px}
     .fr-th *{box-sizing:border-box;color:inherit}
     .fr-th .gold{color:#d9b66d;font-weight:bold}
@@ -61,7 +64,7 @@
     .fr-th .checkbox-custom.c-checkbox input[type="checkbox"]:not(:checked) + label .fr-checkmark::after{content:none!important;display:none!important}
     .fr-th .checkbox-custom.c-checkbox input[type="checkbox"]:focus-visible + label .fr-checkmark{outline:2px solid #e3bc6b;outline-offset:2px}
   `;
-  let win = null, root = null, renderQueued = false, collapsed = false;
+  let win = null, root = null, renderQueued = false;
   function moveCollapseToRight(el) {
     if (!el) return;
     // Ważne: sam right:7px nie działa, gdy .collapse siedzi wewnątrz
@@ -102,6 +105,22 @@
     if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
     el.appendChild(gear);
   }
+  function applyCollapsed(el) {
+    if (!el) return;
+    const hidden = settings.collapsed === true;
+    el.classList.toggle('fr-th-collapsed', hidden);
+    const content = el.querySelector('.content');
+    if (content) {
+      if (hidden && (content.style.display !== 'none' || content.style.getPropertyPriority('display') !== 'important')) {
+        content.style.setProperty('display', 'none', 'important');
+        content.dataset.frThHidden = '1';
+      } else if (!hidden && content.dataset.frThHidden === '1') {
+        content.style.removeProperty('display');
+        delete content.dataset.frThHidden;
+      }
+    }
+  }
+
   function installControls() {
     const el = document.querySelector('#fr-th-body')?.closest('.c-window');
     if (!el) return;
@@ -109,20 +128,23 @@
     rememberWindowPosition(el, 'fr_th_window_position');
     mountGear(el);
     moveCollapseToRight(el);
+    applyCollapsed(el);
     if (el.dataset.frControlsReady) return;
     el.dataset.frControlsReady = '1';
     const opacityGuard = () => {
       if (el.getAttribute('data-opacity-lvl') === '0') el.setAttribute('data-opacity-lvl', '1');
     };
     opacityGuard();
+    const collapseGuard = new MutationObserver(() => applyCollapsed(el));
+    collapseGuard.observe(el, {subtree:true, attributes:true, attributeFilter:['style','class']});
     new MutationObserver(opacityGuard).observe(el, {attributes:true, attributeFilter:['data-opacity-lvl']});
     el.addEventListener('click', event => {
       const toggle = event.target.closest('.collapse');
       if (!toggle || !el.contains(toggle)) return;
       event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation();
-      collapsed = !collapsed;
-      const content = el.querySelector('.content');
-      if (content) content.style.display = collapsed ? 'none' : '';
+      settings.collapsed = settings.collapsed !== true;
+      save();
+      applyCollapsed(el);
     }, true);
     el.addEventListener('click', event => {
       const gear = event.target.closest('[data-fr-settings-toggle]');
@@ -250,6 +272,7 @@
     });
     if (!win) return false;
     win.addToAlertLayer();
+    installControls();
     if (localStorage.getItem('fr_manager_th_visible') !== 'false') win.show();
     else win.hide?.();
     root = document.querySelector('#fr-th-body')?.closest('.c-window') || null;
@@ -607,6 +630,7 @@
     const body = document.querySelector('.fr-th #fr-th-body') || root?.querySelector?.('#fr-th-body');
     if (!body) return;
     mountGear(body.closest('.c-window'));
+    applyCollapsed(body.closest('.c-window'));
     const warriors = state.warriors;
     const me = warriors[heroIdNow()];
     const queue = state.queue.map(id => warriors[String(id)]).filter(Boolean);
@@ -690,13 +714,13 @@
     parseLog,
     getDiagnostics: () => ({receivedLogs, trackedWarriors:effectState.size, trackedEffects:[...effectState.values()].reduce((n,v)=>n+v.effects.size,0), logKeys:[...observedLogKeys.entries()].sort((a,b)=>b[1]-a[1]).slice(0,25)}),
     getHealingCounters: () => [...healCounters.entries()].map(([id,v])=>({id,...v})),
-    getEffectDebug: () => ({version:'0.5.42',recentEffectLogs:[...recentEffectLogs],skillIds:[...observedSkillIds],turnActions:recentTurnLogs.slice(-15),actionCounts:[...lastActionMarkers],warriors:Object.values(state.warriors).map(w=>({id:w.id,name:w.name,team:w.team}))}),
+    getEffectDebug: () => ({version:'0.5.43',recentEffectLogs:[...recentEffectLogs],skillIds:[...observedSkillIds],turnActions:recentTurnLogs.slice(-15),actionCounts:[...lastActionMarkers],warriors:Object.values(state.warriors).map(w=>({id:w.id,name:w.name,team:w.team}))}),
     getTrackedEffects: () => [...effectState.entries()].map(([id,v]) => ({id, effects:[...v.effects.values()]})),
     getDisplayedEffects: () => Object.values(state.warriors).map(w => ({id:w.id, name:w.name, nativeCount:w.effects?.length || 0, displayed:displayEffects(w).map(e => e.friendlyName || e.name)})),
     getState: () => typeof structuredClone === "function" ? structuredClone(state) : JSON.parse(JSON.stringify(state)),
     open: () => { localStorage.setItem('fr_manager_th_visible','true'); if (!win) nativeWindow(); else win.show?.(); installControls(); render(); },
     close: () => { localStorage.setItem('fr_manager_th_visible','false'); win?.hide?.(); },
-    version: '0.5.42'
+    version: '0.5.43'
   };
   window.__FROST_REAPER_TITAN__ = api;
   window.FrostReaperTitan = api;
