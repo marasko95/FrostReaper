@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Frost Reaper - Menedzer dodatkow
 // @namespace    frost-reaper
-// @version      0.5.31
+// @version      0.5.32
 // @updateURL    https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @downloadURL  https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @description  Frost Reaper Manager z wbudowana Ulepszarka (jeden skrypt).
@@ -258,7 +258,7 @@
       }
       const E = window.Engine;
       const hero = E?.hero?.d;
-      if (!hero || battleActive() || !E?.others?.getDrawableList || typeof E?.hero?.atackNearPlayer !== 'function') return;
+      if (!hero || battleActive() || !E?.others?.getDrawableList || typeof E?.hero?.heroAtackRequest !== 'function') return;
       const mapPvP = Number(E?.map?.d?.pvp);
       // PvP 4: tylko arena potwierdzona w testach; pozostale mapy nieznane.
       const verifiedArena = mapPvP === 4 && Number(E.map.d.id) === 27;
@@ -276,20 +276,19 @@
         const lvl = Number(p.d.lvl ?? p.d.level);
         return dx + dy <= 2 && Number.isFinite(lvl) && lvl >= range.min && lvl <= range.max && !autoXIsProtected(p, hero, social);
       };
-      // Zasieg celu jak w v0.5.7; szersza strefa tylko do blokowania niejednoznacznego wyboru.
-      const nearby = () => (E.others.getDrawableList() || []).filter(p => p?.isPlayer && p.d && String(p.d.id) !== String(hero.id) && Math.abs(Number(p.d.x)-x) <= 2 && Math.abs(Number(p.d.y)-y) <= 2);
-      const players = nearby();
-      if (players.length !== 1 || !eligible(players[0])) return;
+      const distance = p => (Number(p.d.x)-x)**2 + (Number(p.d.y)-y)**2;
+      const players = (E.others.getDrawableList() || []).filter(eligible);
+      players.sort((a,b) => distance(a)-distance(b));
       const target = players[0];
+      if (!target) return;
       const id = String(target.d.id);
       const latestParty = autoXPartyIds(E);
-      const latest = nearby();
-      if (!latestParty || latestParty.has(id) || latest.length !== 1 || String(latest[0].d.id) !== id || !eligible(latest[0]) || autoXIsProtected(latest[0], hero, autoXRelationState()) || battleActive()) return;
+      if (!latestParty || latestParty.has(id) || battleActive()) return;
       autoXLastAttack = now;
       autoXLastTarget = id;
       autoXPending = true;
-      console.debug('[FR AUTO X] Natywne X, cel:', id, 'PvP:', mapPvP);
-      E.hero.atackNearPlayer();
+      console.debug('[FR AUTO X] Wybrany cel:', target.d.nick, id, 'PvP:', mapPvP);
+      E.hero.heroAtackRequest(target.d.id, false);
     } catch (error) {
       console.warn('[Frost Reaper AUTO X] Blad skanowania:', error);
     }
