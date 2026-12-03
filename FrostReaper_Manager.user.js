@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Frost Reaper - Menedzer dodatkow
 // @namespace    frost-reaper
-// @version      0.5.28
+// @version      0.5.29
 // @updateURL    https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @downloadURL  https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @description  Frost Reaper Manager z wbudowana Ulepszarka (jeden skrypt).
@@ -116,13 +116,14 @@
     const active = document.activeElement;
     if (active?.closest?.('#fr-auto-xf-panel') && active.matches('input[type="checkbox"]')) active.blur();
     else if (active?.matches?.('input,textarea,select') || active?.isContentEditable) return;
-    autoFHandledBattle = true;
-    const target = document.activeElement || document.body || document;
+    const target = document.body || document;
     for (const type of ['keydown','keyup']) {
       const event = new KeyboardEvent(type, {key:'f',code:'KeyF',keyCode:70,which:70,bubbles:true,cancelable:true});
       for (const prop of ['keyCode','which']) if (event[prop] !== 70) Object.defineProperty(event,prop,{get:()=>70});
       target.dispatchEvent(event);
     }
+    autoFHandledBattle = true;
+    console.debug('[FR AUTO F] Wyslano zdarzenie F (bez potwierdzenia silnika)');
   }
   setInterval(autoFTick, AUTO_F_INTERVAL);
   let autoPanel = null;
@@ -263,7 +264,9 @@
       const hero = E?.hero?.d;
       if (!hero || battleActive() || !E?.others?.getDrawableList || typeof E?.hero?.atackNearPlayer !== 'function') return;
       const mapPvP = Number(E?.map?.d?.pvp);
-      if (!(mapPvP === 2 || (mapPvP === 1 && Number(hero.pvp) === 1))) return;
+      // PvP 4: tylko arena potwierdzona w testach; pozostale mapy nieznane.
+      const verifiedArena = mapPvP === 4 && Number(E.map.d.id) === 27;
+      if (!(mapPvP === 2 || (mapPvP === 1 && Number(hero.pvp) === 1) || verifiedArena)) return;
       const now = Date.now();
       if (now - autoXLastAttack < AUTO_X_COOLDOWN) return;
       const party = autoXPartyIds(E);
@@ -289,12 +292,21 @@
       autoXLastAttack = now;
       autoXLastTarget = id;
       autoXPending = true;
+      console.debug('[FR AUTO X] Natywne X, cel:', id, 'PvP:', mapPvP);
       E.hero.atackNearPlayer();
     } catch (error) {
       console.warn('[Frost Reaper AUTO X] Blad skanowania:', error);
     }
   }
   setInterval(autoXTick, AUTO_X_INTERVAL);
+  window.FRManagerAutoStatus = () => ({
+    xEnabled: autoXEnabled(), fEnabled: autoFEnabled(),
+    battle: battleActive(), pending: autoXPending,
+    fHandled: autoFHandledBattle, pvp: window.Engine?.map?.d?.pvp,
+    mapId: window.Engine?.map?.d?.id, socialAvailable: !!autoXRelationState(),
+    partyAvailable: autoXPartyIds(window.Engine) !== null,
+    levelRange: autoLevelRange()
+  });
 
   const autoPanelCss = document.createElement('style');
   autoPanelCss.textContent = `
