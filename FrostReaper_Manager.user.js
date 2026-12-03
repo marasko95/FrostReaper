@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Frost Reaper - Menedzer dodatkow
 // @namespace    frost-reaper
-// @version      0.5.30
+// @version      0.5.31
 // @updateURL    https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @downloadURL  https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @description  Frost Reaper Manager z wbudowana Ulepszarka (jeden skrypt).
@@ -186,37 +186,33 @@
     } catch (_) { return null; }
   }
   function autoXIsProtected(player, hero, social){
-    const d = player?.d || player;
-    const id = String(d?.id ?? '');
-    const ownClan = String(hero.clan?.id ?? (typeof hero.clan === 'number' ? hero.clan : '') ?? '');
-    const clan = String(d?.clan?.id ?? (typeof d?.clan === 'number' ? d.clan : '') ?? '');
+    const d = {...player, ...player?.d};
+    const id = String(d.id ?? '');
+    const clanId = c => String((typeof c === 'object' ? c?.id : c) ?? '');
+    const ownClan = clanId(hero.clan), clan = clanId(d.clan);
     if (!id || id === String(hero.id)) return true;
     if (ownClan && clan && ownClan === clan) return true;
-    // Brak wiarygodnych danych o relacjach: nie ryzykuj ataku na sojusznika.
-    if (!social) return true;
-    const account = String(hero.account ?? '');
-    const world = location.hostname.split('.')[0];
-    let character = null;
-    for (const [key, data] of Object.entries(social.characters || {})) {
+    // Natywna relacja: tylko potwierdzony neutralny lub wrog.
+    if (![1, 3].includes(Number(d.relation))) return true;
+    const matches = [];
+    for (const [key, data] of Object.entries(social?.characters || {})) {
       try {
         const parts = JSON.parse(key);
-        if (Array.isArray(parts) && String(parts[0]) === world && String(parts[1]) === account && String(parts[2]) === String(hero.id)) {
-          character = data; break;
-        }
+        if (Array.isArray(parts) && String(parts[1]) === String(hero.account ?? '') && String(parts[2]) === String(hero.id)) matches.push({world:String(parts[0]), data});
       } catch (_) {}
     }
-    if (!character) return true;
+    const context = matches.length === 1 ? matches[0] : null;
     const contains = (collection, target) => Array.isArray(collection)
       ? collection.some(x => String(x) === target)
       : Boolean(collection && collection[target] === true);
-    if (![1, 3].includes(Number(d.relation))) return true;
-    if (contains(character.friends, id)) return true;
+    if (matches.some(m => contains(m.data?.friends, id))) return true;
     if (clan && ownClan) {
-      const relations = social.clans?.[JSON.stringify([world, ownClan])];
-      if (!relations) return true;
-      if (relations[clan] === 'ally') return true;
+      const relations = context && social?.clans?.[JSON.stringify([context.world, ownClan])];
+      if (!relations || relations[clan] === 'ally') return true;
     }
-    // Pozostali gracze, w tym bez klanu, sa potencjalnymi celami.
+    // AS moze dostarczyc dodatkowa ochrone, ale nie znosi lokalnych blokad.
+    const friendly = window.AutoSkillPvP?.isFriendlyPlayer;
+    if (typeof friendly === 'function' && friendly(player)) return true;
     return false;
   }
   function autoXPartyIds(E){
@@ -305,6 +301,7 @@
     fHandled: autoFHandledBattle, pvp: window.Engine?.map?.d?.pvp,
     mapId: window.Engine?.map?.d?.id, socialAvailable: !!autoXRelationState(),
     partyAvailable: autoXPartyIds(window.Engine) !== null,
+    relationFallback: "native relation 1/3; unknown clan relations blocked",
     levelRange: autoLevelRange()
   });
 
