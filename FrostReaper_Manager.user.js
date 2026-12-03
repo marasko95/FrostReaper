@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Frost Reaper - Menedzer dodatkow
 // @namespace    frost-reaper
-// @version      0.5.29
+// @version      0.5.30
 // @updateURL    https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @downloadURL  https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @description  Frost Reaper Manager z wbudowana Ulepszarka (jeden skrypt).
@@ -1281,9 +1281,9 @@
     "title": "Sala Mroźnych Strzał — Furion"
   },
   "sala lodowej magii": {
-    "label": "FUR",
+    "label": "ART",
     "kind": "e2",
-    "title": "Sala Lodowej Magii — Furion"
+    "title": "Sala Lodowej Magii — Artenius"
   },
   "migotliwa pieczara": {
     "label": "ORLA",
