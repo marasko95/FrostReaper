@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Frost Reaper - Menedzer dodatkow
 // @namespace    frost-reaper
-// @version      0.5.32
+// @version      0.5.33
 // @updateURL    https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @downloadURL  https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @description  Frost Reaper Manager z wbudowana Ulepszarka (jeden skrypt).
@@ -123,7 +123,7 @@
       target.dispatchEvent(event);
     }
     autoFHandledBattle = true;
-    console.debug('[FR AUTO F] Wyslano zdarzenie F (bez potwierdzenia silnika)');
+    console.log('[FR AUTO F] Wyslano zdarzenie F (bez potwierdzenia silnika)');
   }
   setInterval(autoFTick, AUTO_F_INTERVAL);
   let autoPanel = null;
@@ -248,46 +248,66 @@
     }
   });
   autoXObserver.observe(document.body || document.documentElement, {childList:true,subtree:true,characterData:true});
+  const AUTO_X_TEST_ARENAS = true;
+  let autoXDiagnostic = null, autoXDiagnosticKey = '', autoXDiagnosticAt = 0;
+  function autoXReport(reason, details = {}) {
+    autoXDiagnostic = {reason, ...details};
+    const key = JSON.stringify(autoXDiagnostic);
+    if (key !== autoXDiagnosticKey && Date.now() - autoXDiagnosticAt >= 1000) {
+      autoXDiagnosticKey = key;
+      autoXDiagnosticAt = Date.now();
+      console.log('[FR AUTO X]', reason, details);
+    }
+  }
+  window.FRManagerAutoDebug = () => { console.log('[FR AUTO X]', autoXDiagnostic); return autoXDiagnostic; };
   function autoXTick(){
     try {
-      if (!autoXEnabled()) { autoXPending = false; return; }
-      if (battleActive()) { autoXPending = false; return; }
+      if (!autoXEnabled()) { autoXPending = false; return autoXReport("Wylaczony"); }
+      if (battleActive()) { autoXPending = false; return autoXReport("Walka trwa"); }
       if (autoXPending) {
         if (Date.now() - autoXLastAttack >= 10000) autoXStop('Brak potwierdzenia walki');
-        return;
+        return autoXReport('Oczekiwanie na walke');
       }
       const E = window.Engine;
       const hero = E?.hero?.d;
-      if (!hero || battleActive() || !E?.others?.getDrawableList || typeof E?.hero?.heroAtackRequest !== 'function') return;
+      if (!hero || battleActive() || !E?.others?.getDrawableList || typeof E?.hero?.heroAtackRequest !== 'function') return autoXReport('Brak silnika lub funkcji ataku');
       const mapPvP = Number(E?.map?.d?.pvp);
       // PvP 4: tylko arena potwierdzona w testach; pozostale mapy nieznane.
-      const verifiedArena = mapPvP === 4 && Number(E.map.d.id) === 27;
-      if (!(mapPvP === 2 || (mapPvP === 1 && Number(hero.pvp) === 1) || verifiedArena)) return;
+      const verifiedArena = mapPvP === 4 && (AUTO_X_TEST_ARENAS || Number(E.map.d.id) === 27);
+      if (!(mapPvP === 2 || (mapPvP === 1 && Number(hero.pvp) === 1) || verifiedArena)) return autoXReport('Mapa niedozwolona', {mapPvP, mapId:E.map.d.id, heroPvP:hero.pvp});
       const now = Date.now();
       if (now - autoXLastAttack < AUTO_X_COOLDOWN) return;
       const party = autoXPartyIds(E);
-      if (!party) return;
+      if (!party) return autoXReport('Brak danych grupy');
       const x = Number(hero.x), y = Number(hero.y);
-      if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return autoXReport('Brak pozycji postaci');
       const social = autoXRelationState(), range = autoLevelRange();
+      const rows = [];
       const eligible = p => {
-        if (!p?.isPlayer || !p.d || party.has(String(p.d.id))) return false;
+        if (!p?.isPlayer || !p.d) return false;
         const dx = Math.abs(Number(p.d.x)-x), dy = Math.abs(Number(p.d.y)-y);
         const lvl = Number(p.d.lvl ?? p.d.level);
-        return dx + dy <= 2 && Number.isFinite(lvl) && lvl >= range.min && lvl <= range.max && !autoXIsProtected(p, hero, social);
+        let reason = 'OK';
+        if (party.has(String(p.d.id))) reason = 'Grupa';
+        else if (dx + dy > 2 || !Number.isFinite(dx+dy)) reason = 'Zasieg';
+        else if (!Number.isFinite(lvl) || lvl < range.min || lvl > range.max) reason = 'Poziom';
+        else if (autoXIsProtected(p, hero, social)) reason = 'Ochrona relacji';
+        rows.push({nick:p.d.nick, id:p.d.id, relation:p.d.relation, clan:p.d.clan?.id ?? p.d.clan ?? null, dx, dy, lvl, reason});
+        return reason === 'OK';
       };
       const distance = p => (Number(p.d.x)-x)**2 + (Number(p.d.y)-y)**2;
       const players = (E.others.getDrawableList() || []).filter(eligible);
       players.sort((a,b) => distance(a)-distance(b));
       const target = players[0];
-      if (!target) return;
+      if (!target) return autoXReport('Brak celu', {mapPvP, socialAvailable:!!social, players:rows});
       const id = String(target.d.id);
       const latestParty = autoXPartyIds(E);
       if (!latestParty || latestParty.has(id) || battleActive()) return;
       autoXLastAttack = now;
       autoXLastTarget = id;
       autoXPending = true;
-      console.debug('[FR AUTO X] Wybrany cel:', target.d.nick, id, 'PvP:', mapPvP);
+      console.log('[FR AUTO X] Wybrany cel:', target.d.nick, id, 'PvP:', mapPvP);
+      autoXReport('Wywolanie ataku', {target:target.d.nick, players:rows});
       E.hero.heroAtackRequest(target.d.id, false);
     } catch (error) {
       console.warn('[Frost Reaper AUTO X] Blad skanowania:', error);
