@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Frost Reaper - Menedzer dodatkow
 // @namespace    frost-reaper
-// @version      0.5.34
+// @version      0.5.36
 // @updateURL    https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @downloadURL  https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @description  Frost Reaper Manager z wbudowana Ulepszarka (jeden skrypt).
@@ -192,10 +192,10 @@
     const ownClan = clanId(hero.clan), clan = clanId(d.clan);
     if (!id || id === String(hero.id)) return true;
     // Jawny wrog ma pierwszenstwo przed klanem; grupa jest sprawdzana osobno.
-    if (Number(d.relation) === 3) return false;
+    if ([3, 6].includes(Number(d.relation))) return false;
     if (ownClan && clan && ownClan === clan) return true;
     // Natywna relacja: tylko potwierdzony neutralny lub wrog.
-    if (![1, 3].includes(Number(d.relation))) return true;
+    if (![1, 3, 6].includes(Number(d.relation))) return true;
     const matches = [];
     for (const [key, data] of Object.entries(social?.characters || {})) {
       try {
@@ -322,7 +322,7 @@
     fHandled: autoFHandledBattle, pvp: window.Engine?.map?.d?.pvp,
     mapId: window.Engine?.map?.d?.id, socialAvailable: !!autoXRelationState(),
     partyAvailable: autoXPartyIds(window.Engine) !== null,
-    relationFallback: "native enemy 3 overrides clan; party protected; unknown neutral clan relations blocked",
+    relationFallback: "native enemies 3/6 override clan; party protected; unknown neutral clan relations blocked",
     levelRange: autoLevelRange()
   });
 
