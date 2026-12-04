@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Frost Reaper - Auto Skill PvP
 // @namespace    https://autoskill-pvp.local/
-// @version      2.6.9
+// @version      2.6.10
 // @description  AutoSkill PvP — Frost Reaper Gothic Edition + Group Build
 // @match        https://*.margonem.pl/*
 // @match        https://*.margonem.com/*
@@ -506,17 +506,25 @@
       if(!visible) settingsOpen=false;
       positionAS();
     }
+    function blessingSlot(){
+      return [...document.querySelectorAll('.eq-slot[data-st="10"]')].find(n=>{
+        const r=n.getBoundingClientRect();
+        return n.querySelector('.item') && r.width>0 && r.height>0 && getComputedStyle(n).visibility!=='hidden';
+      });
+    }
     function positionAS(){
       if(!asBadge)return;
       const grids=[...document.querySelectorAll('.inventory-grid')].map(n=>({n,r:n.getBoundingClientRect()})).filter(({n,r})=>r.width>=95&&r.width<=480&&r.height>=60&&r.left>=0&&r.right<=innerWidth+10&&r.top>0&&r.top<innerHeight&&getComputedStyle(n).visibility!=='hidden');
       grids.sort((a,b)=>b.r.left-a.r.left||b.r.width-a.r.width);
       const r=grids[0]?.r;
       const visible=!!r&&localStorage.getItem(AS_VISIBLE_KEY)!=='false';
-      asBadge.style.display=visible?'flex':'none';
+      const blessing=blessingSlot();
+      asBadge.style.display=visible&&!blessing?'flex':'none';
       if(!visible){panel.style.display='none';return;}
       // Siatka plecaka ma 7 kolumn; pozycja ze screena w jednostkach slotu.
       const unit=r.width/7, size=unit*.96;
-      const left=r.left-unit*.06, top=r.top-unit*5.55;
+      const br=blessing?.getBoundingClientRect();
+      const left=br?.left ?? (r.left-unit*.06), top=br?.top ?? (r.top-unit*5.55);
       Object.assign(asBadge.style,{left:left+'px',top:top+'px',width:size+'px',height:size+'px',fontSize:Math.max(9,size*.35)+'px'});
       asBadge.setAttribute('aria-pressed',String(config.enabled));
       asBadge.style.borderColor=config.enabled?'#c9a15b':'#68625a';
@@ -553,6 +561,13 @@
     asBadge.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();checkbox.checked=!config.enabled;checkbox.dispatchEvent(new Event('change'));positionAS();});
     asBadge.addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation();settingsOpen=!settingsOpen;positionAS();});
     document.body.append(asBadge,panel);
+    window.addEventListener('click',e=>{
+      if(e.button!==0 || localStorage.getItem(AS_VISIBLE_KEY)==='false') return;
+      const slot=e.target instanceof Element && e.target.closest('.eq-slot[data-st="10"]');
+      if(!slot || slot!==blessingSlot()) return;
+      e.preventDefault();e.stopImmediatePropagation();
+      settingsOpen=!settingsOpen;positionAS();
+    },true);
     window.addEventListener('resize',positionAS);
     setInterval(positionAS,250);
     const checkbox=panel.querySelector('.as-enabled');
