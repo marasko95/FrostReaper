@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Frost Reaper - Menedzer dodatkow
 // @namespace    frost-reaper
-// @version      0.5.37
+// @version      0.5.39
 // @updateURL    https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @downloadURL  https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @description  Frost Reaper Manager z wbudowana Ulepszarka (jeden skrypt).
@@ -24,7 +24,7 @@
   const AUTO_PANEL_PREFIX = 'fr_manager_auto_panel_visible_v1_';
   const AUTO_LEVEL_PREFIX = 'fr_manager_auto_x_level_range_v1_';
   const AUTO_X_INTERVAL = 100;
-  const AUTO_X_COOLDOWN = 900;
+  const AUTO_X_COOLDOWN = 300;
   const AUTO_F_INTERVAL = 180;
   let autoXLastAttack = 0;
   let autoXLastTarget = '';
@@ -77,7 +77,10 @@
     const key = autoXCharacterKey();
     if (!key) return false;
     localStorage.setItem(key, String(Boolean(value)));
-    autoXLastTarget = '';
+    autoXPending = false;
+    autoXUnconfirmed = false;
+    autoXClearMark();
+    if (value) queueMicrotask(autoXTick);
     return true;
   }
   function setAutoFEnabled(value){
@@ -230,6 +233,7 @@
   }
   // Nie ponawiaj automatycznie niepotwierdzonego zadania ataku.
   let autoXPending = false;
+  let autoXUnconfirmed = false;
   let autoXOwnedMark = null;
   function autoXClearMark(){
     const h = window.Engine?.hero;
@@ -275,9 +279,14 @@
   function autoXTick(){
     try {
       if (!autoXEnabled()) { autoXClearMark(); autoXPending = false; return autoXReport("Wylaczony"); }
-      if (battleActive()) { autoXClearMark(); autoXPending = false; return autoXReport("Walka trwa"); }
+      if (battleActive()) { autoXClearMark(); autoXPending = false; autoXUnconfirmed = false; return autoXReport("Walka trwa"); }
       if (autoXPending) {
-        if (Date.now() - autoXLastAttack >= 10000) autoXStop('Brak potwierdzenia walki');
+        if (Date.now() - autoXLastAttack >= 10000) {
+          autoXClearMark();
+          autoXPending = false;
+          autoXUnconfirmed = true;
+          autoXReport('Brak potwierdzenia walki; oczekiwanie na zmiane celu');
+        }
         return autoXReport('Oczekiwanie na walke', {id:autoXLastTarget, elapsed:Date.now()-autoXLastAttack});
       }
       const E = window.Engine;
@@ -311,8 +320,9 @@
       const players = (E.others.getDrawableList() || []).filter(eligible);
       players.sort((a,b) => distance(a)-distance(b));
       const target = players[0];
-      if (!target) return autoXReport('Brak celu', {mapPvP, socialAvailable:!!social, players:rows});
+      if (!target) { autoXUnconfirmed = false; return autoXReport('Brak celu', {mapPvP, socialAvailable:!!social, players:rows}); }
       const id = String(target.d.id);
+      if (id === autoXLastTarget && autoXUnconfirmed) return autoXReport('Oczekiwanie na zmiane celu', {id});
       const latestParty = autoXPartyIds(E);
       if (!latestParty || latestParty.has(id) || battleActive()) return;
       if (E.hero.markOtherObj) return autoXReport('Istnieje reczne zaznaczenie');
@@ -320,6 +330,7 @@
       autoXLastAttack = now;
       autoXLastTarget = id;
       autoXPending = true;
+      autoXUnconfirmed = false;
       console.log('[FR AUTO X] Wybrany cel:', target.d.nick, id, 'PvP:', mapPvP);
       autoXReport('Wywolanie ataku', {target:target.d.nick, players:rows});
       // Natywny mechanizm zaznaczonego celu; bez dodatkowej petli zadan.
