@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Frost Reaper - Szybki KCS
 // @namespace    frost-reaper
-// @version      0.4.0
+// @version      0.4.1
 // @description  Slot z kamykiem na następną E2 przez publiczne API Lootloga, zatrzymywany po legendzie (SI+NI)
 // @match        https://*.margonem.pl/*
 // @exclude      https://www.margonem.pl/*
@@ -29,7 +29,7 @@
     const host = String(window.location.hostname || '').toLowerCase();
     if (!host.endsWith('.margonem.pl') || ['www.margonem.pl', 'forum.margonem.pl'].includes(host)) return;
 
-    const ADDON_VERSION = 'FR-KCS-0.4.0';
+    const ADDON_VERSION = 'FR-KCS-0.4.1';
     const RUNTIME_KEY = '__frostReaperTepeKamykiRuntime';
     const RUNTIME_ATTR = 'data-frostReaper-tepekamyki-runtime';
 
@@ -2587,15 +2587,48 @@
         })[status] || 'czekam na dane Lootloga';
     }
 
+    const nativeE2Names = {"mushita": "146914", "kotołak tropiciel": "18984", "władca rzek": "264342", "gobbos": "207860", "szczęt alias gładki": "62345", "tollok shimger": "235051", "vari kruger": "76767", "nadzorczyni krasnoludów": "278128", "centaur zyfryd": "15835", "miłośnik łowców": "273384", "miłośnik rycerzy": "273386", "miłośnik magii": "273385", "adariel": "154609", "lusgrathera królowa pramatka": "227417", "pięknotka mięsożerna": "345546", "breheret żelazny łeb": "58697", "sadolia nadzorczyni hurys": "234251", "bergermona krwawa hrabina": "234361", "sataniel skrytobójca": "234424", "zufulus smakosz serc": "234421", "czempion furboli": "52950", "al'diphrin ilythirahel": "360457", "marlloth malignitas": "365024", "arytodam olbrzymi": "368335", "dendroculus": "127762", "cuaitl citlalin": "53398", "wabicielka": "379560", "wysłannik tellarów": "399621", "fovos": "398426", "chopesz": "185508", "neferkar set": "60538", "chaegd agnrakh": "115000", "terrozaur": "207430", "mazurnik przybrzeżny": "398424", "zorin": "63628", "furion": "63629", "artenius": "63630"};
+    function readNativeTimers(snapshot) {
+        const root = document.querySelector('.elite-timer-wnd .npc-list');
+        if (!root) return [];
+        const normalize = name => String(name || '').trim().replace(/\s+/g, ' ').toLowerCase();
+        const known = new Map();
+        const add = (name, id) => {
+            if (!name || !MONSTER_TO_MAPS[id]) return;
+            const key = normalize(name);
+            if (!known.has(key)) known.set(key, String(id));
+            else if (known.get(key) !== String(id)) known.set(key, null);
+        };
+        for (const [name,id] of Object.entries(nativeE2Names)) add(name,id);
+        for (const [id,entry] of Object.entries(getTimerCatalog())) add(entry?.name,id);
+        for (const timer of snapshot.sorted) add(timer.name,timer.id);
+        const now = Date.now(), byId = new Map();
+        for (const row of root.querySelectorAll('.row')) {
+            const name = row.querySelector('.name-val')?.textContent?.trim().match(/^\[E2\]\s+(.+)$/i)?.[1];
+            const time = row.querySelector('.time-val')?.textContent?.trim().match(/^(\d+):([0-5]\d):([0-5]\d)$/);
+            if (!name || !time) continue;
+            const id = known.get(normalize(name));
+            if (!id) continue;
+            const seconds = Number(time[1])*3600 + Number(time[2])*60 + Number(time[3]);
+            if (!Number.isSafeInteger(seconds)) continue;
+            const timer = {id,name,seconds,maxSpawnAt:now+seconds*1000,expired:seconds===0,isPending:false,source:'native'};
+            if (!byId.has(id) || byId.get(id).seconds < seconds) byId.set(id,timer);
+        }
+        return [...byId.values()];
+    }
     function readTimers() {
         const snapshot = refreshLootlogSnapshot();
+        const native = readNativeTimers(snapshot);
+        const merged = new Map(snapshot.sorted.map(t => [t.id,{...t}]));
+        for (const timer of native) if (!merged.has(timer.id)) merged.set(timer.id,timer);
+        const sorted = [...merged.values()].sort((a,b) => a.expired !== b.expired ? (a.expired ? 1 : -1) : a.expired ? b.maxSpawnAt-a.maxSpawnAt : a.maxSpawnAt-b.maxSpawnAt);
         return {
-            ready: snapshot.ready,
-            status: snapshot.status,
+            ready: snapshot.ready || native.length > 0,
+            status: snapshot.ready || native.length > 0 ? 'ready' : snapshot.status,
             world: snapshot.world,
             guildId: snapshot.guildId,
-            map: new Map(snapshot.map),
-            sorted: snapshot.sorted.map(timer => ({ ...timer }))
+            map: new Map(sorted.map(t => [t.id,t.seconds])),
+            sorted
         };
     }
 
@@ -5500,7 +5533,7 @@
 
         if (sortedTimers.length === 0) {
             renderSlotFor(null, timerMap, null);
-            showIdleStatus('E2?', 'Lootlog nie zwrócił timerów E2. Sprawdź wybrany serwer i świat.');
+            showIdleStatus('E2?', 'Brak timerów E2 w LL i minutniku gry.');
             return;
         }
 
@@ -5518,7 +5551,7 @@
         if (!target) {
             const chosen = getSlotSelectedMonsterIds();
             showIdleStatus(chosen.size ? 'E2?' : 'WYB', chosen.size
-                ? 'Brak pasującego celu w timerach Lootloga. Sprawdź listę E2 i serwer.'
+                ? 'Brak pasującego celu w timerach LL lub gry. Sprawdź listę E2 i serwer.'
                 : 'Nie wybrano żadnej E2 dla ręcznego slotu. Otwórz ustawienia KCS.');
         }
         maybeAutoTeleport(sortedTimers, itemSnapshot);
