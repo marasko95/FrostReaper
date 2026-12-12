@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Frost Reaper - Auto Skill PvP
 // @namespace    https://autoskill-pvp.local/
-// @version      2.6.10
+// @version      2.6.11
 // @description  AutoSkill PvP — Frost Reaper Gothic Edition + Group Build
 // @match        https://*.margonem.pl/*
 // @match        https://*.margonem.com/*
@@ -26,7 +26,7 @@
             !E?.others || !document.body || !document.head ||
             typeof E?.buildsManager?.getBuildsCommons !== 'function' ||
             typeof E?.buildsManager?.getBuildsRequests !== 'function') {
-            if (gameStartAttempts % 60 === 0) console.info('[AutoSkill PvP] Oczekiwanie na dane postaci i silnik gry.');
+
             return;
         }
         clearInterval(gameStartTimer);
@@ -98,7 +98,7 @@
         if (legacy && !migrationOwner) {
             config = structuredCloneSafe(legacy);
             localStorage.setItem(MIGRATION_OWNER_KEY, CONFIG_KEY);
-            console.info("[AutoSkill PvP] Przeniesiono stary zapis na bieżącą postać. Stary zapis zachowany jako kopia.");
+
         } else {
             config = {};
         }
@@ -123,7 +123,7 @@
             console.error("[AutoSkill PvP] Nie udało się zapisać ustawień postaci:", error);
         }
     }
-    console.info("[AutoSkill PvP] Konfiguracja postaci:", {worldId, accountId, characterId, key: CONFIG_KEY});
+
 
     function getProfession(value) {
         if (!value) return null;
@@ -708,7 +708,6 @@
 
         refreshGroupBuildOptions();
 
-        console.log("[AutoSkill PvP] Nazwy zestawów odświeżone:", names);
         return true;
     }
 
@@ -815,10 +814,6 @@
             R.setCurrentBuildId(id);
             lastBuildRequest = {id,at:now};
 
-            console.log("[AutoSkill PvP] Zmiana zestawu:", {
-                id,
-                reason: reason || "normal"
-            });
 
             return true;
         } catch (e) {
@@ -836,6 +831,7 @@
     let groupBuildLastApplied = null;
     let wasInParty = false;
     let prePartyBuild = null;
+    let groupOverrideActive = false;
     let pendingRestoreBuild = null;
     let lastBuildRequest = {id:null,at:0};
     const BUILD_RETRY_MS = 850;
@@ -856,28 +852,28 @@
     function applyGroupBuild() {
         try {
             const party = getPartyInfo();
-            if (party.inParty && !wasInParty) {
+            wasInParty = party.inParty;
+            if (!config.enabled || window.Engine?.battle?.show) return false;
+            const groupBuild = Number(config.groupBuild);
+            const useGroup = party.inParty && party.onMap && groupBuild >= 1 && groupBuild <= 9;
+            if (useGroup && !groupOverrideActive) {
                 prePartyBuild = pendingRestoreBuild ?? currentBuildId();
                 if (prePartyBuild == null) return false;
                 pendingRestoreBuild = null;
-                wasInParty = true;
+                groupOverrideActive = true;
                 clearPvPTarget();
-            }
-            if (!party.inParty && wasInParty) {
-                wasInParty = false;
+            } else if (!useGroup && groupOverrideActive) {
+                groupOverrideActive = false;
                 pendingRestoreBuild = prePartyBuild;
                 prePartyBuild = null;
                 clearPvPTarget();
             }
-            if (!config.enabled || window.Engine?.battle?.show) return false;
-            const groupBuild = Number(config.groupBuild);
-            const useGroup = party.inParty && party.onMap && groupBuild >= 1 && groupBuild <= 9;
-            const desired = useGroup ? groupBuild : party.inParty ? prePartyBuild : pendingRestoreBuild;
+            const desired = useGroup ? groupBuild : pendingRestoreBuild;
             if (desired == null) return false;
             // Nie uznawaj powrotu za zakonczony, gdy poprzednia zmiana nadal oczekuje.
             if (lastBuildRequest.id != null && currentBuildId() !== lastBuildRequest.id && Date.now() - lastBuildRequest.at < BUILD_RETRY_MS) return false;
             if (currentBuildId() === desired) {
-                if (!party.inParty) pendingRestoreBuild = null;
+                if (!useGroup) pendingRestoreBuild = null;
                 return true;
             }
             const success = setBuildDirect(desired, useGroup ? 'group' : 'restore-after-party');
@@ -893,7 +889,7 @@
     // aby nie zgubić momentu opuszczenia grupy.
     const partyBuildTimer = setInterval(() => {
         const party = getPartyInfo();
-        if (party.inParty || wasInParty || pendingRestoreBuild != null) applyGroupBuild();
+        if (party.inParty || wasInParty || groupOverrideActive || pendingRestoreBuild != null) applyGroupBuild();
     }, PARTY_CHECK_INTERVAL);
 
     // =====================================================
@@ -1020,13 +1016,6 @@
             profession + " → " + getBuildLabel(set)
         );
 
-        console.log("[AutoSkill PvP] Wykryto gracza:", {
-            nick: nick || "",
-            profession,
-            set,
-            mapPvP: window.Engine?.map?.d?.pvp,
-            mapType: getPvPMapType()
-        });
 
         changeBuild(set, playerData, confirmedBattle);
     }
@@ -1132,7 +1121,6 @@
 
             lastNearbyPlayer = targetKey;
 
-            console.log("[AutoSkill PvP] Cel PvP:", { ...target, soloEnemy, enemiesOnMap: mapEnemies.length });
 
             setStatus(
                 "W pobliżu: " + target.nick +
@@ -1206,7 +1194,6 @@
 
         hero.atackNearPlayer = wrappedAttack;
 
-        console.log("[AutoSkill PvP] Hook klawisza X aktywny.");
         return true;
     }
 
@@ -1330,13 +1317,6 @@
                             clan: enemy.clan || other?.d?.clan
                         };
 
-                        console.log("[AutoSkill PvP] Atak przychodzący:", {
-                            ownId: myId,
-                            ownTeam: myTeam,
-                            enemyId,
-                            nick,
-                            profession: enemy.prof
-                        });
 
                         if (confirmedFightKey !== String(enemyId)) {
                         confirmedFightKey = String(enemyId);
@@ -1364,7 +1344,6 @@
 
         battle.updateData = wrappedUpdateData;
 
-        console.log("[AutoSkill PvP] Wykrywanie ataku przychodzącego aktywne.");
         return true;
     }
 
@@ -1402,17 +1381,10 @@
     window.__FROST_REAPER_MANAGER__?.refresh?.();
     save();
 
-    console.log("[AutoSkill PvP] Wersja 2.6.9 FROST REAPER załadowana.");
-    console.log("[AutoSkill PvP] Nazwy zestawów:", getBuildNames());
-    console.log("[AutoSkill PvP] Stan grupy:", getPartyInfo());
-    console.log("[AutoSkill PvP] Build grupowy:", config.groupBuild);
-    console.log("[AutoSkill PvP] Warunki PvP:", {
-        map: window.Engine?.map?.d?.name,
-        mapPvP: window.Engine?.map?.d?.pvp,
-        mapType: getPvPMapType(),
-        heroConsent: window.Engine?.hero?.d?.pvp,
-        canSwitch: canAutoSwitchForPvP()
-    });
+
+
+
+
 
     setStatus(
         config.enabled

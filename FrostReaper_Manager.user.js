@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Frost Reaper - Menedzer dodatkow
 // @namespace    frost-reaper
-// @version      0.5.39
+// @version      0.5.40
 // @updateURL    https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @downloadURL  https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @description  Frost Reaper Manager z wbudowana Ulepszarka (jeden skrypt).
@@ -126,7 +126,7 @@
       target.dispatchEvent(event);
     }
     autoFHandledBattle = true;
-    console.log('[FR AUTO F] Wyslano zdarzenie F (bez potwierdzenia silnika)');
+
   }
   setInterval(autoFTick, AUTO_F_INTERVAL);
   let autoPanel = null;
@@ -268,12 +268,7 @@
   let autoXDiagnostic = null, autoXDiagnosticKey = '', autoXDiagnosticAt = 0;
   function autoXReport(reason, details = {}) {
     autoXDiagnostic = {reason, ...details};
-    const key = JSON.stringify(autoXDiagnostic);
-    if (key !== autoXDiagnosticKey && Date.now() - autoXDiagnosticAt >= 1000) {
-      autoXDiagnosticKey = key;
-      autoXDiagnosticAt = Date.now();
-      console.log('[FR AUTO X]', reason, details);
-    }
+
   }
   window.FRManagerAutoDebug = () => { console.log('[FR AUTO X]', autoXDiagnostic); return autoXDiagnostic; };
   function autoXTick(){
@@ -331,7 +326,7 @@
       autoXLastTarget = id;
       autoXPending = true;
       autoXUnconfirmed = false;
-      console.log('[FR AUTO X] Wybrany cel:', target.d.nick, id, 'PvP:', mapPvP);
+
       autoXReport('Wywolanie ataku', {target:target.d.nick, players:rows});
       // Natywny mechanizm zaznaczonego celu; bez dodatkowej petli zadan.
       autoXOwnedMark = target;
@@ -6036,7 +6031,6 @@ window.__FR_START_UPGRADE__ = function(){
         openPanel();
         W.__FROST_REAPER_MANAGER__?.refresh?.();
 
-        console.log(`[Frost Reaper] Ulepszarka ${VERSION} uruchomiona.`);
     }
 
     setTimeout(initialize, 2500);
