@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Frost Reaper - Menedzer dodatkow
 // @namespace    frost-reaper
-// @version      0.5.40
+// @version      0.5.42
 // @updateURL    https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @downloadURL  https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @description  Frost Reaper Manager z wbudowana Ulepszarka (jeden skrypt).
@@ -78,7 +78,6 @@
     if (!key) return false;
     localStorage.setItem(key, String(Boolean(value)));
     autoXPending = false;
-    autoXUnconfirmed = false;
     autoXClearMark();
     if (value) queueMicrotask(autoXTick);
     return true;
@@ -231,9 +230,8 @@
     if (!(members instanceof Map) || !members.size) return null;
     return new Set(Array.from(members.keys(), String));
   }
-  // Nie ponawiaj automatycznie niepotwierdzonego zadania ataku.
+  // Po uplywie czasu oczekiwania ponownie sprawdz dostepnosc celu. 
   let autoXPending = false;
-  let autoXUnconfirmed = false;
   let autoXOwnedMark = null;
   function autoXClearMark(){
     const h = window.Engine?.hero;
@@ -274,13 +272,12 @@
   function autoXTick(){
     try {
       if (!autoXEnabled()) { autoXClearMark(); autoXPending = false; return autoXReport("Wylaczony"); }
-      if (battleActive()) { autoXClearMark(); autoXPending = false; autoXUnconfirmed = false; return autoXReport("Walka trwa"); }
+      if (battleActive()) { autoXClearMark(); autoXPending = false; return autoXReport("Walka trwa"); }
       if (autoXPending) {
         if (Date.now() - autoXLastAttack >= 10000) {
           autoXClearMark();
           autoXPending = false;
-          autoXUnconfirmed = true;
-          autoXReport('Brak potwierdzenia walki; oczekiwanie na zmiane celu');
+          return autoXReport('Brak potwierdzenia walki; ponowne skanowanie');
         }
         return autoXReport('Oczekiwanie na walke', {id:autoXLastTarget, elapsed:Date.now()-autoXLastAttack});
       }
@@ -307,6 +304,7 @@
         if (party.has(String(p.d.id))) reason = 'Grupa';
         else if (dx + dy > 2 || !Number.isFinite(dx+dy)) reason = 'Zasieg';
         else if (!Number.isFinite(lvl) || lvl < range.min || lvl > range.max) reason = 'Poziom';
+        else if (!Number.isFinite(Number(hero.lvl ?? hero.level)) || lvl - Number(hero.lvl ?? hero.level) >= 13) reason = 'Przewaga poziomu';
         else if (autoXIsProtected(p, hero, social)) reason = 'Ochrona relacji';
         rows.push({nick:p.d.nick, id:p.d.id, relation:p.d.relation, clan:p.d.clan?.id ?? p.d.clan ?? null, dx, dy, lvl, reason});
         return reason === 'OK';
@@ -315,9 +313,8 @@
       const players = (E.others.getDrawableList() || []).filter(eligible);
       players.sort((a,b) => distance(a)-distance(b));
       const target = players[0];
-      if (!target) { autoXUnconfirmed = false; return autoXReport('Brak celu', {mapPvP, socialAvailable:!!social, players:rows}); }
+      if (!target) { return autoXReport('Brak celu', {mapPvP, socialAvailable:!!social, players:rows}); }
       const id = String(target.d.id);
-      if (id === autoXLastTarget && autoXUnconfirmed) return autoXReport('Oczekiwanie na zmiane celu', {id});
       const latestParty = autoXPartyIds(E);
       if (!latestParty || latestParty.has(id) || battleActive()) return;
       if (E.hero.markOtherObj) return autoXReport('Istnieje reczne zaznaczenie');
@@ -325,7 +322,6 @@
       autoXLastAttack = now;
       autoXLastTarget = id;
       autoXPending = true;
-      autoXUnconfirmed = false;
 
       autoXReport('Wywolanie ataku', {target:target.d.nick, players:rows});
       // Natywny mechanizm zaznaczonego celu; bez dodatkowej petli zadan.
