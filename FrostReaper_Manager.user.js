@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Frost Reaper - Menedzer dodatkow
 // @namespace    frost-reaper
-// @version      0.5.42
+// @version      0.5.44
 // @updateURL    https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @downloadURL  https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @description  Frost Reaper Manager z wbudowana Ulepszarka (jeden skrypt).
@@ -264,22 +264,29 @@
   autoXObserver.observe(document.body || document.documentElement, {childList:true,subtree:true,characterData:true});
   const AUTO_X_TEST_ARENAS = true;
   let autoXDiagnostic = null, autoXDiagnosticKey = '', autoXDiagnosticAt = 0;
+  const autoXHistory = [];
   function autoXReport(reason, details = {}) {
     autoXDiagnostic = {reason, ...details};
-
+    try {
+      const E = window.Engine, h = E?.hero?.d, now = Date.now();
+      const players = (E?.others?.getDrawableList?.() || []).filter(p => p?.isPlayer && p.d).map(p => ({id:p.d.id,nick:p.d.nick,x:p.d.x,y:p.d.y,dx:Math.abs(Number(p.d.x)-Number(h?.x)),dy:Math.abs(Number(p.d.y)-Number(h?.y)),relation:p.d.relation,action:p.d.action}));
+      autoXHistory.push({at:now, map:E?.map?.d?.id, x:h?.x,y:h?.y,pending:autoXPending,lastTarget:autoXLastTarget,mark:E?.hero?.markOtherObj?.d?.id, ...autoXDiagnostic, nearby:players});
+      while (autoXHistory.length && (autoXHistory[0].at < now-30000 || autoXHistory.length > 400)) autoXHistory.shift();
+    } catch (_) {}
   }
+  window.FRManagerAutoHistory = () => {
+    const result = autoXHistory.filter(r => r.at >= Date.now()-30000);
+    console.log(JSON.stringify(result));
+    return result;
+  };
   window.FRManagerAutoDebug = () => { console.log('[FR AUTO X]', autoXDiagnostic); return autoXDiagnostic; };
   function autoXTick(){
     try {
       if (!autoXEnabled()) { autoXClearMark(); autoXPending = false; return autoXReport("Wylaczony"); }
       if (battleActive()) { autoXClearMark(); autoXPending = false; return autoXReport("Walka trwa"); }
       if (autoXPending) {
-        if (Date.now() - autoXLastAttack >= 10000) {
-          autoXClearMark();
-          autoXPending = false;
-          return autoXReport('Brak potwierdzenia walki; ponowne skanowanie');
-        }
-        return autoXReport('Oczekiwanie na walke', {id:autoXLastTarget, elapsed:Date.now()-autoXLastAttack});
+        autoXClearMark();
+        autoXPending = false;
       }
       const E = window.Engine;
       const hero = E?.hero?.d;
@@ -289,7 +296,7 @@
       const verifiedArena = mapPvP === 4 && (AUTO_X_TEST_ARENAS || Number(E.map.d.id) === 27);
       if (!(mapPvP === 2 || (mapPvP === 1 && Number(hero.pvp) === 1) || verifiedArena)) return autoXReport('Mapa niedozwolona', {mapPvP, mapId:E.map.d.id, heroPvP:hero.pvp});
       const now = Date.now();
-      if (now - autoXLastAttack < AUTO_X_COOLDOWN) return;
+      if (now - autoXLastAttack < AUTO_X_COOLDOWN) return autoXReport("Cooldown");
       const party = autoXPartyIds(E);
       if (!party) return autoXReport('Brak danych grupy');
       const x = Number(hero.x), y = Number(hero.y);
@@ -316,12 +323,12 @@
       if (!target) { return autoXReport('Brak celu', {mapPvP, socialAvailable:!!social, players:rows}); }
       const id = String(target.d.id);
       const latestParty = autoXPartyIds(E);
-      if (!latestParty || latestParty.has(id) || battleActive()) return;
+      if (!latestParty || latestParty.has(id) || battleActive()) return autoXReport("Ponowna kontrola grupy lub walki");
       if (E.hero.markOtherObj) return autoXReport('Istnieje reczne zaznaczenie');
       if (typeof target.deleteRedMark !== 'function') return autoXReport('Brak obslugi usuwania zaznaczenia');
       autoXLastAttack = now;
       autoXLastTarget = id;
-      autoXPending = true;
+      autoXPending = false;
 
       autoXReport('Wywolanie ataku', {target:target.d.nick, players:rows});
       // Natywny mechanizm zaznaczonego celu; bez dodatkowej petli zadan.
@@ -334,6 +341,7 @@
         autoXClearMark();
       }
     } catch (error) {
+      autoXReport('Blad skanowania', {error:String(error)});
       console.warn('[Frost Reaper AUTO X] Blad skanowania:', error);
     }
   }
