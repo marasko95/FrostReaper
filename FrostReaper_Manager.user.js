@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Frost Reaper - Menedzer dodatkow
 // @namespace    frost-reaper
-// @version      0.5.44
+// @version      0.5.45
 // @updateURL    https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @downloadURL  https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @description  Frost Reaper Manager z wbudowana Ulepszarka (jeden skrypt).
@@ -115,16 +115,19 @@
     }
     if (!autoFBattleSince) autoFBattleSince = Date.now();
     if (autoFHandledBattle || !autoFEnabled() || Date.now() - autoFBattleSince < 350) return;
-    const active = document.activeElement;
-    if (active?.closest?.('#fr-auto-xf-panel') && active.matches('input[type="checkbox"]')) active.blur();
-    else if (active?.matches?.('input,textarea,select') || active?.isContentEditable) return;
-    const target = document.body || document;
-    for (const type of ['keydown','keyup']) {
-      const event = new KeyboardEvent(type, {key:'f',code:'KeyF',keyCode:70,which:70,bubbles:true,cancelable:true});
-      for (const prop of ['keyCode','which']) if (event[prop] !== 70) Object.defineProperty(event,prop,{get:()=>70});
-      target.dispatchEvent(event);
+    const battle = window.Engine?.battle;
+    if (typeof battle?.isAutoFightActive !== 'function' || typeof battle?.canAutoFight !== 'function') return;
+    try {
+      if (battle.isAutoFightActive()) {
+        autoFHandledBattle = true;
+        return;
+      }
+      // Jedna proba na walke, takze gdy gracz recznie wylaczy auto.
+      autoFHandledBattle = true;
+      battle.canAutoFight();
+    } catch (error) {
+      console.warn('[FR AUTO F] Blad natywnej funkcji:', error);
     }
-    autoFHandledBattle = true;
 
   }
   setInterval(autoFTick, AUTO_F_INTERVAL);
