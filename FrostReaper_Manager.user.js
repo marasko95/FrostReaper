@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Frost Reaper - Menedzer dodatkow
 // @namespace    frost-reaper
-// @version      0.5.45
+// @version      0.5.46
 // @updateURL    https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @downloadURL  https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @description  Frost Reaper Manager z wbudowana Ulepszarka (jeden skrypt).
@@ -3317,11 +3317,40 @@ window.__FR_START_UPGRADE__ = function(){
             });
     }
 
+    function pruneMissingTargets() {
+        if (!automaticSafetyState().safe || running || isBattleActive()) return;
+        // Nie usuwaj konfiguracji, gdy dane ekwipunku nie sa dostepne.
+        const inventory = [...getBagItems(), ...getEquippedItems()];
+        if (!inventory.length) return;
+        const ids = new Set(inventory.map(item => String(item.id)));
+        const configs = getTargetConfigs();
+        const missing = configs.filter(config => normalizeId(config?.id) &&
+            !ids.has(String(config.id)) && !getItemById(config.id));
+        if (!missing.length) return;
+        const removed = new Set(missing.map(config => String(config.id)));
+        const key = heroId();
+        settings.targetConfigsByHero[key] = configs.filter(config => !removed.has(String(config?.id)));
+        if (removed.has(String(settings.targetByHero[key]))) delete settings.targetByHero[key];
+        const legacy = settings.targetsByHero[key];
+        if (legacy && typeof legacy === 'object') {
+            for (const group of Object.keys(legacy)) {
+                if (removed.has(String(legacy[group]))) delete legacy[group];
+            }
+        }
+        saveSettings();
+        refreshView();
+    }
+
+    function getAvailableUpgradeTargets() {
+        const ids = new Set([...getBagItems(), ...getEquippedItems()].map(item => String(item.id)));
+        return getTargetEntries().filter(({id}) => ids.has(id) && isValidTarget(getItemById(id)));
+    }
+
     function getAllConfiguredMaterials() {
         const seen = new Set();
         const result = [];
 
-        for (const { index, id } of getTargetEntries()) {
+        for (const { index, id } of getAvailableUpgradeTargets()) {
             for (const item of getMaterials(id, index)) {
                 const itemId = String(item.id);
                 if (seen.has(itemId)) continue;
@@ -3520,7 +3549,9 @@ window.__FR_START_UPGRADE__ = function(){
     }
 
     function evaluateAutomaticRun() {
-        const materialCount = getAllConfiguredMaterials().length;
+        pruneMissingTargets();
+        const hasTargets = getAvailableUpgradeTargets().length > 0;
+        const materialCount = hasTargets ? getAllConfiguredMaterials().length : 0;
         const freeSlotsDetails = getFreeBagSlotsDetails();
         const freeSlots = freeSlotsDetails.freeSlots;
         const safety = automaticSafetyState();
@@ -3543,7 +3574,7 @@ window.__FR_START_UPGRADE__ = function(){
         ) reason = 'cooldown';
         else if (!settings.autoByMaterials && !settings.autoByFreeSlots) {
             reason = 'disabled';
-        } else if (!getTargetEntries().length) reason = 'no_targets';
+        } else if (!hasTargets) reason = 'no_targets';
         else if (!materialCount) reason = 'no_materials';
         else if (settings.autoByFreeSlots && freeSlots === null) {
             reason = 'free_slots_unavailable';
@@ -3556,6 +3587,7 @@ window.__FR_START_UPGRADE__ = function(){
                 !running &&
                 !isBattleActive() &&
                 safety.safe &&
+                hasTargets && materialCount > 0 &&
                 Date.now() - lastAutomaticRunAt >= AUTOMATIC_COOLDOWN_MS &&
                 (byMaterials || bySlots),
             reason,
@@ -3608,8 +3640,6 @@ window.__FR_START_UPGRADE__ = function(){
             freeSlotsThresholdArmed = false;
         }
         lastAutomaticRunAt = Date.now();
-        setStatus('Automat: zatrzymywanie postaci i start ulepszania…', 'working');
-        forceStopMovement();
         void runUpgrade(true).finally(() => {
             // runUpgrade może zakończyć się przed wejściem do swojego bloku
             // finally, jeśli w tej samej chwili zniknął cel lub materiał.
@@ -4287,7 +4317,7 @@ window.__FR_START_UPGRADE__ = function(){
 
     async function upgradeConfiguredTarget(targetIndex, targetId) {
         const target = getItemById(targetId);
-        if (!target || !isValidTarget(target)) return 0;
+        if (!target || !getAvailableUpgradeTargets().some(entry => entry.id === String(targetId))) return 0;
 
         const targetEntry = getTargetEntries().find(entry => (
             entry.id === String(targetId) &&
@@ -4308,6 +4338,7 @@ window.__FR_START_UPGRADE__ = function(){
         ];
 
         for (let index = 0; index < batches.length; index++) {
+            if (!getAvailableUpgradeTargets().some(entry => entry.id === String(targetId))) break;
             if (
                 !artisanshipOpenedAt ||
                 lastMovementAt >= artisanshipOpenedAt
@@ -4334,6 +4365,7 @@ window.__FR_START_UPGRADE__ = function(){
                 'working'
             );
 
+            if (!getAvailableUpgradeTargets().some(entry => entry.id === String(targetId))) break;
             const response = await commitBatch(targetId, batch);
             const progress = enhancementResult(response);
             saveTargetProgress(targetId, progress);
@@ -4355,9 +4387,8 @@ window.__FR_START_UPGRADE__ = function(){
             if (!safety.safe) return false;
         }
 
-        const targets = getTargetEntries().filter(({ id }) => (
-            isValidTarget(getItemById(id))
-        ));
+        pruneMissingTargets();
+        const targets = getAvailableUpgradeTargets();
         if (!targets.length) {
             if (!automatic) {
                 setStatus(
@@ -4390,6 +4421,10 @@ window.__FR_START_UPGRADE__ = function(){
             return false;
         }
 
+        if (automatic) {
+            setStatus('Automat: zatrzymywanie postaci i start ulepszania…', 'working');
+            forceStopMovement();
+        }
         running = true;
         refreshButtons();
 
