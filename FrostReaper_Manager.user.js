@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Frost Reaper - Menedzer dodatkow
 // @namespace    frost-reaper
-// @version      0.5.46
+// @version      0.5.47
 // @updateURL    https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @downloadURL  https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @description  Frost Reaper Manager z wbudowana Ulepszarka (jeden skrypt).
@@ -299,7 +299,7 @@
       const verifiedArena = mapPvP === 4 && (AUTO_X_TEST_ARENAS || Number(E.map.d.id) === 27);
       if (!(mapPvP === 2 || (mapPvP === 1 && Number(hero.pvp) === 1) || verifiedArena)) return autoXReport('Mapa niedozwolona', {mapPvP, mapId:E.map.d.id, heroPvP:hero.pvp});
       const now = Date.now();
-      if (now - autoXLastAttack < AUTO_X_COOLDOWN) return autoXReport("Cooldown");
+
       const party = autoXPartyIds(E);
       if (!party) return autoXReport('Brak danych grupy');
       const x = Number(hero.x), y = Number(hero.y);
@@ -312,7 +312,7 @@
         const lvl = Number(p.d.lvl ?? p.d.level);
         let reason = 'OK';
         if (party.has(String(p.d.id))) reason = 'Grupa';
-        else if (dx + dy > 2 || !Number.isFinite(dx+dy)) reason = 'Zasieg';
+        else if (dx + dy > 5 || !Number.isFinite(dx+dy)) reason = 'Zasieg';
         else if (!Number.isFinite(lvl) || lvl < range.min || lvl > range.max) reason = 'Poziom';
         else if (!Number.isFinite(Number(hero.lvl ?? hero.level)) || lvl - Number(hero.lvl ?? hero.level) >= 13) reason = 'Przewaga poziomu';
         else if (autoXIsProtected(p, hero, social)) reason = 'Ochrona relacji';
@@ -322,9 +322,13 @@
       const distance = p => (Number(p.d.x)-x)**2 + (Number(p.d.y)-y)**2;
       const players = (E.others.getDrawableList() || []).filter(eligible);
       players.sort((a,b) => distance(a)-distance(b));
-      const target = players[0];
+      const inRange = p => Math.abs(Number(p.d.x)-x)+Math.abs(Number(p.d.y)-y)<=2;
+      const target = players.find(inRange) || players[0];
       if (!target) { return autoXReport('Brak celu', {mapPvP, socialAvailable:!!social, players:rows}); }
       const id = String(target.d.id);
+      if (!inRange(target) || now - autoXLastAttack < AUTO_X_COOLDOWN) {
+        return autoXReport("Cel przygotowany", {id, target:target.d.nick, distance:Math.abs(Number(target.d.x)-x)+Math.abs(Number(target.d.y)-y), players:rows});
+      }
       const latestParty = autoXPartyIds(E);
       if (!latestParty || latestParty.has(id) || battleActive()) return autoXReport("Ponowna kontrola grupy lub walki");
       if (E.hero.markOtherObj) return autoXReport('Istnieje reczne zaznaczenie');
