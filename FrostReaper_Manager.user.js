@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Frost Reaper - Menedzer dodatkow
 // @namespace    frost-reaper
-// @version      0.5.47
+// @version      0.5.48
 // @updateURL    https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @downloadURL  https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @description  Frost Reaper Manager z wbudowana Ulepszarka (jeden skrypt).
@@ -268,8 +268,11 @@
   const AUTO_X_TEST_ARENAS = true;
   let autoXDiagnostic = null, autoXDiagnosticKey = '', autoXDiagnosticAt = 0;
   const autoXHistory = [];
+  let autoXTraceUntil = 0, autoXPrepared = null, autoXPreparedMap = null;
+  window.FRManagerAutoTrace = () => { autoXHistory.length = 0; autoXTraceUntil = Date.now()+30000; };
   function autoXReport(reason, details = {}) {
     autoXDiagnostic = {reason, ...details};
+    if (Date.now() >= autoXTraceUntil) return;
     try {
       const E = window.Engine, h = E?.hero?.d, now = Date.now();
       const players = (E?.others?.getDrawableList?.() || []).filter(p => p?.isPlayer && p.d).map(p => ({id:p.d.id,nick:p.d.nick,x:p.d.x,y:p.d.y,dx:Math.abs(Number(p.d.x)-Number(h?.x)),dy:Math.abs(Number(p.d.y)-Number(h?.y)),relation:p.d.relation,action:p.d.action}));
@@ -285,8 +288,8 @@
   window.FRManagerAutoDebug = () => { console.log('[FR AUTO X]', autoXDiagnostic); return autoXDiagnostic; };
   function autoXTick(){
     try {
-      if (!autoXEnabled()) { autoXClearMark(); autoXPending = false; return autoXReport("Wylaczony"); }
-      if (battleActive()) { autoXClearMark(); autoXPending = false; return autoXReport("Walka trwa"); }
+      if (!autoXEnabled()) { autoXPrepared = null; autoXClearMark(); autoXPending = false; return autoXReport("Wylaczony"); }
+      if (battleActive()) { autoXPrepared = null; autoXClearMark(); autoXPending = false; return autoXReport("Walka trwa"); }
       if (autoXPending) {
         autoXClearMark();
         autoXPending = false;
@@ -312,7 +315,7 @@
         const lvl = Number(p.d.lvl ?? p.d.level);
         let reason = 'OK';
         if (party.has(String(p.d.id))) reason = 'Grupa';
-        else if (dx + dy > 5 || !Number.isFinite(dx+dy)) reason = 'Zasieg';
+        else if (Math.max(dx,dy) > 5 || !Number.isFinite(dx+dy)) reason = 'Zasieg';
         else if (!Number.isFinite(lvl) || lvl < range.min || lvl > range.max) reason = 'Poziom';
         else if (!Number.isFinite(Number(hero.lvl ?? hero.level)) || lvl - Number(hero.lvl ?? hero.level) >= 13) reason = 'Przewaga poziomu';
         else if (autoXIsProtected(p, hero, social)) reason = 'Ochrona relacji';
@@ -322,8 +325,12 @@
       const distance = p => (Number(p.d.x)-x)**2 + (Number(p.d.y)-y)**2;
       const players = (E.others.getDrawableList() || []).filter(eligible);
       players.sort((a,b) => distance(a)-distance(b));
-      const inRange = p => Math.abs(Number(p.d.x)-x)+Math.abs(Number(p.d.y)-y)<=2;
-      const target = players.find(inRange) || players[0];
+      const inRange = p => Math.max(Math.abs(Number(p.d.x)-x),Math.abs(Number(p.d.y)-y))<=2;
+      const mapKey = String(E.map.d.id)+':'+String(hero.id);
+      if (autoXPreparedMap !== mapKey) { autoXPrepared = null; autoXPreparedMap = mapKey; }
+      const prepared = players.find(p => String(p.d.id) === autoXPrepared);
+      const target = (prepared && inRange(prepared) ? prepared : null) || players.find(inRange) || prepared || players[0];
+      autoXPrepared = target ? String(target.d.id) : null;
       if (!target) { return autoXReport('Brak celu', {mapPvP, socialAvailable:!!social, players:rows}); }
       const id = String(target.d.id);
       if (!inRange(target) || now - autoXLastAttack < AUTO_X_COOLDOWN) {
@@ -352,6 +359,20 @@
       console.warn('[Frost Reaper AUTO X] Blad skanowania:', error);
     }
   }
+  // Lekka kontrola pozycji w klatkach; pelny skan pozostaje co 100 ms.
+  let autoXFramePos = '', autoXFrameAt = 0;
+  function autoXFrame(){
+    try {
+      if (!autoXEnabled() || battleActive()) { autoXFramePos = ''; return; }
+      const E = window.Engine, h = E?.hero?.d;
+      if (!h) return;
+      const pos = [E.map?.d?.id,h.id,h.x,h.y].join(':');
+      if (pos !== autoXFramePos && Date.now()-autoXFrameAt >= 32) {
+        autoXFramePos = pos; autoXFrameAt = Date.now(); autoXTick();
+      }
+    } finally { requestAnimationFrame(autoXFrame); }
+  }
+  requestAnimationFrame(autoXFrame);
   setInterval(autoXTick, AUTO_X_INTERVAL);
   window.FRManagerAutoStatus = () => ({
     xEnabled: autoXEnabled(), fEnabled: autoFEnabled(),
