@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Frost Reaper - Szybki KCS
 // @namespace    frost-reaper
-// @version      0.4.1
+// @version      0.4.2
 // @description  Slot z kamykiem na następną E2 przez publiczne API Lootloga, zatrzymywany po legendzie (SI+NI)
 // @match        https://*.margonem.pl/*
 // @exclude      https://www.margonem.pl/*
@@ -29,7 +29,7 @@
     const host = String(window.location.hostname || '').toLowerCase();
     if (!host.endsWith('.margonem.pl') || ['www.margonem.pl', 'forum.margonem.pl'].includes(host)) return;
 
-    const ADDON_VERSION = 'FR-KCS-0.4.1';
+    const ADDON_VERSION = 'FR-KCS-0.4.2';
     const RUNTIME_KEY = '__frostReaperTepeKamykiRuntime';
     const RUNTIME_ATTR = 'data-frostReaper-tepekamyki-runtime';
 
@@ -265,7 +265,7 @@
     const STORAGE_KEY_SKIP_MISSING = 'e2slot_skip_missing_stone_v1';
     const STORAGE_KEY_SHOW_AUTO_BUTTON = 'e2slot_show_auto_button_v1';
     const STORAGE_KEY_CATALOG = 'e2slot_auto_catalog_v1';
-    const STORAGE_KEY_LOOTLOG_SOURCE = 'frostReaper_lootlog_timer_source_v1';
+    const STORAGE_KEY_LOOTLOG_SOURCE = 'frostReaper_lootlog_timer_source_v2';
     const STORAGE_KEY_LEGACY_MISSING_TIMERS = 'frostReaper_missing_e2_lootlog_v2';
     const STORAGE_KEY_AUTO_GUARD = 'e2slot_auto_guard_v2';
     const STORAGE_KEY_USE_GUARD = 'e2slot_use_guard_v2';
@@ -2224,39 +2224,34 @@
             : '';
     }
 
-    function readPreferredLootlogGuildId() {
-        const shared = readStoredJson(STORAGE_KEY_LOOTLOG_SOURCE, null);
-        if (
-            shared &&
-            Object.prototype.hasOwnProperty.call(shared, 'guildId')
-        ) {
-            return String(shared.guildId || '').trim();
-        }
+    function getLootlogSourceStorageKey() {
+        const world = detectGameWorld();
+        const hero = window.Engine?.hero?.d || window.g?.hero || window.hero;
+        const character = String(hero?.id || getCharacterScope() || '').trim();
+        if (!world || !/^\d+$/.test(character) || character === '0') return null;
+        // ID postaci w danym świecie identyfikuje ją także między kontami.
+        return `${STORAGE_KEY_LOOTLOG_SOURCE}:${world}:${character}`;
+    }
 
-        const legacy = readStoredJson(
-            STORAGE_KEY_LEGACY_MISSING_TIMERS,
-            null
-        );
-        const match = String(legacy?.activeServerKey || '')
-            .match(/^guild:(.+)$/);
-        return String(match?.[1] || '').trim();
+    function readPreferredLootlogGuildId() {
+        const key = getLootlogSourceStorageKey();
+        if (!key) return '';
+        const stored = readStoredJson(key, null);
+        return String(stored?.guildId || '').trim();
     }
 
     function savePreferredLootlogGuildId(guildId) {
+        const key = getLootlogSourceStorageKey();
+        if (!key) return false;
         const value = String(guildId || '').trim();
         try {
-            localStorage.setItem(
-                STORAGE_KEY_LOOTLOG_SOURCE,
-                JSON.stringify({ guildId: value, updatedAt: Date.now() })
-            );
-        } catch (_) {}
-
+            localStorage.setItem(key, JSON.stringify({ guildId: value, updatedAt: Date.now() }));
+        } catch (_) { return false; }
         try {
-            window.dispatchEvent(new CustomEvent(
-                'frostReaper:lootlog-source-changed',
-                { detail: { guildId: value } }
-            ));
+            window.dispatchEvent(new CustomEvent('frostReaper:lootlog-source-changed',
+                { detail: { guildId: value, storageKey: key } }));
         } catch (_) {}
+        return true;
     }
 
     function isSupportedLootlogApi(api) {
@@ -2365,6 +2360,7 @@
     }
 
     function resolveLootlogGuild(guilds) {
+        if (!getLootlogSourceStorageKey()) return null;
         const preferred = readPreferredLootlogGuildId();
         const selected = guilds.find(guild => guild.id === preferred);
         if (selected) return selected;
@@ -4061,6 +4057,7 @@
             world: lootlogSnapshot.world,
             guildId: lootlogSnapshot.guildId,
             preferredGuildId: readPreferredLootlogGuildId(),
+            storageKey: getLootlogSourceStorageKey(),
             guilds: guilds.map(guild => [guild.id, guild.name])
         });
         if (!force && signature === lastLootlogSettingsSignature) return;
@@ -4081,7 +4078,7 @@
                 `)
             ].join('')
             : '<option value="">Brak dostępnych Discordów</option>';
-        select.disabled = guilds.length === 0;
+        select.disabled = guilds.length === 0 || !getLootlogSourceStorageKey();
         select.value = guilds.some(guild => guild.id === selectedGuildId)
             ? selectedGuildId
             : '';
@@ -5571,6 +5568,7 @@
             world: lootlogSnapshot.world,
             guildId: lootlogSnapshot.guildId,
             preferredGuildId: readPreferredLootlogGuildId(),
+            storageKey: getLootlogSourceStorageKey(),
             guilds: lootlogSnapshot.guilds,
             socketState: lootlogSnapshot.socketState
         },
@@ -5789,13 +5787,14 @@
             event.key === getLegendaryAckStorageKey() ||
             event.key === STORAGE_KEY_AUTO_GUARD ||
             event.key === STORAGE_KEY_USE_GUARD ||
-            event.key === STORAGE_KEY_LOOTLOG_SOURCE
+            event.key === getLootlogSourceStorageKey()
         ) {
             scheduleRun(0, true);
         }
     });
 
-    window.addEventListener('frostReaper:lootlog-source-changed', () => {
+    window.addEventListener('frostReaper:lootlog-source-changed', event => {
+        if (event.detail?.storageKey !== getLootlogSourceStorageKey()) return;
         scheduleRun(0, true);
     });
     // Powrót do karty / ponowne połączenie sieciowe: od razu pobierz świeży
