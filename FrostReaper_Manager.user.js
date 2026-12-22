@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Frost Reaper - Menedzer dodatkow
 // @namespace    frost-reaper
-// @version      0.5.48
+// @version      0.5.50
 // @updateURL    https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @downloadURL  https://raw.githubusercontent.com/marasko95/FrostReaper/main/FrostReaper_Manager.user.js
 // @description  Frost Reaper Manager z wbudowana Ulepszarka (jeden skrypt).
@@ -131,6 +131,41 @@
 
   }
   setInterval(autoFTick, AUTO_F_INTERVAL);
+  const autoSummonNorm = s => String(s || '').replace(/\s+/g,' ').trim();
+  const autoSummonPattern = /^Gracz .+? przyzywa do siebie swoją drużynę! Czy chcesz się teleportować do lokacji .+?\?$/u;
+  const autoSummonVisible = e => !!e.getClientRects().length && getComputedStyle(e).visibility==='visible' && !e.closest('[hidden],[aria-hidden="true"]');
+  function autoSummonKey(){ return autoOptionKey('fr_manager_auto_summon_v1_'); }
+  function autoSummonEnabled(){ try { const k=autoSummonKey(); return !!k && localStorage.getItem(k)==='true'; } catch (_) { return false; } }
+  function setAutoSummonEnabled(value){ const k=autoSummonKey(); if(!k)return; localStorage.setItem(k,String(!!value)); if(value) queueMicrotask(autoSummonScan); }
+ let handled=new WeakMap();
+ function autoSummonScan(){
+
+  if (!autoSummonEnabled() || document.documentElement.hasAttribute('data-fr-auto-summon')) return;
+  for(const accept of document.querySelectorAll('.alert-accept-hotkey')){
+   if(!autoSummonVisible(accept)){handled.delete(accept);continue;}
+   if(!autoSummonEnabled() || !/^Tak(?:\s*\[.*\])?$/u.test(autoSummonNorm(accept.textContent)))continue;
+   let box=accept.parentElement;
+   for(let depth=0;box && box!==document.body && depth<8;depth++,box=box.parentElement){
+    const yes=box.querySelectorAll('.alert-accept-hotkey'); const no=box.querySelectorAll('.alert-cancel-hotkey');
+    if(yes.length!==1 || no.length!==1 || !autoSummonVisible(no[0]))continue;
+    const text=autoSummonNorm(box.innerText).replace(/^Wiadomość\s*/u,'').replace(/\s*Tak\s*\[.*?\]\s*Nie\s*\[.*?\]$/u,'').trim();
+    if(!autoSummonPattern.test(text))continue;
+    if(handled.get(accept)===text)break;
+    handled.set(accept,text); accept.click(); console.info('[FR Auto ZAP] Akceptacja:',text); break;
+   }
+  }
+ }
+  // Observe only while enabled; fallback detects visibility changes and character switches.
+  let summonObserver = null, summonQueued = false;
+  function syncSummonObserver(){
+    if (!autoSummonEnabled() || document.documentElement.hasAttribute('data-fr-auto-summon')) { if(summonObserver) summonObserver.disconnect(); summonObserver=null; return; }
+    if (!summonObserver && document.body) {
+      summonObserver = new MutationObserver(() => { if(!summonQueued){summonQueued=true; queueMicrotask(()=>{summonQueued=false; if(!document.documentElement.hasAttribute('data-fr-auto-summon')) autoSummonScan();});} });
+      summonObserver.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','style','hidden','aria-hidden']});
+    }
+    autoSummonScan();
+  }
+  setInterval(syncSummonObserver, 600);
   let autoPanel = null;
   // Panel nad siatka plecaka, po lewej stronie toreb.
   function positionAutoPanelAboveInventory(){
@@ -1906,6 +1941,7 @@
         ${moduleRow('as','Auto Skill (AS)','Widoczność okna; automat pozostaje aktywny')}
         <div class="fr-mgr-row"><div><div class="fr-mgr-title" style="display:flex;align-items:center;gap:7px">Szybki KCS <button type="button" class="fr-mgr-reset" data-fr-action="kcs-settings" title="Pełne ustawienia KCS: Discord Lootloga, timery, hotkey, AUTO, kamienie" aria-label="Ustawienia Szybkiego KCS" ${installed.kcs?'':'disabled'} style="margin-left:0;padding:3px 5px;line-height:1">${gearSVG}</button></div><div class="fr-mgr-muted">Hotkey, AUTO i blokada pod zębatką</div></div><input class="fr-mgr-toggle" type="checkbox" data-fr-module="kcs" ${localStorage.getItem('fr_manager_kcs_visible')!=='false'?'checked':''} ${installed.kcs?'':'disabled'}></div>
         <div class="fr-mgr-row"><div><div class="fr-mgr-title">Panel AUTO X / F</div><div class="fr-mgr-muted">Pokaz / ukryj male okno z osobnymi przelacznikami X i F</div></div><input class="fr-mgr-toggle" type="checkbox" data-fr-module="auto-panel" ${autoPanelVisible()?'checked':''} ${autoXCharacterKey()?'':'disabled'}></div>
+        <div class="fr-mgr-row"><div><div class="fr-mgr-title">AUTO ZAP</div><div class="fr-mgr-muted">Automatyczna akceptacja przywołań drużyny</div></div><input class="fr-mgr-toggle" type="checkbox" data-fr-module="auto-summon" ${autoSummonEnabled()?'checked':''} ${autoSummonKey()?'':'disabled'}></div>
         <div class="fr-mgr-row"><div><div class="fr-mgr-title">Podpisy kamieni</div><div class="fr-mgr-muted">Skróty E2, kolosów i tytanów • bez podpisów miast</div></div><input class="fr-mgr-toggle" type="checkbox" data-fr-module="stone-labels" ${settings.stoneLabelsEnabled?'checked':''}></div>
         <div class="fr-mgr-row"><div><div class="fr-mgr-title">Ulepszarka</div><div class="fr-mgr-muted">${upgradeEnabled()?'Moduł uruchomiony':'Moduł wyłączony • bez automatu i nasłuchów'}</div></div><input class="fr-mgr-toggle" type="checkbox" data-fr-module="upgrade-enabled" ${upgradeEnabled()?'checked':''}></div>
         ${upgradeEnabled()?`<div class="fr-mgr-row"><div class="fr-mgr-title">Panel Ulepszarki</div><button type="button" class="fr-mgr-reset" data-fr-action="upgrade-toggle">${settings.upgradeOpen===false?'Rozwiń':'Zwiń'}</button></div><div id="fr-upgrade-slot" class="fr-upgrade-slot"></div>`:''}
@@ -2101,6 +2137,7 @@
       body.dataset.frManagerBound='1';
       body.addEventListener('change',ev=>{
         const module=ev.target?.dataset?.frModule;
+        if(module==='auto-summon'){setAutoSummonEnabled(ev.target.checked);syncSummonObserver();draw();return;}
         if(module==='auto-panel'){setAutoPanelVisible(ev.target.checked);draw();return;}
         if(module==='stone-labels'){settings.stoneLabelsEnabled=Boolean(ev.target.checked);save();syncStoneLabels();return;}
         if(module==='upgrade-enabled'){setUpgradeEnabled(ev.target.checked);return;}
