@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Frost Reaper - TitanHelper module
 // @namespace    frost-reaper
-// @version      0.5.44
+// @version      0.5.46
 // @description  Niezależny moduł TitanHelper dla Frost Reaper (natywne okno Margonem).
 // @match        *://*.margonem.pl/*
 // @match        *://margonem.pl/*
@@ -311,8 +311,8 @@
   // Obsługiwane pola: {init, close, turns_warriors, w, m}; snapshot: {warriors, queue, ownTeam}.
   function ingest(packet) {
     if (!packet || typeof packet !== 'object') return;
-    if (packet.close) { state.active = false; state.ownTeam = null; state.enemyTeam = null; state.warriors = {}; state.queue = []; effectState.clear(); healCounters.clear(); lastActionMarkers.clear(); recentTurnLogs.length = 0; pendingAreaEffects.length = 0; scheduleRender(); return; }
-    if (packet.init === '1' || packet.init === 1) { if (!state.active) { effectState.clear(); healCounters.clear(); } state.active = true; }
+    if (packet.close) { if (state.active) lastAuraSnapshot = groupedAuras(); state.active = false; state.ownTeam = null; state.enemyTeam = null; state.warriors = {}; state.queue = []; effectState.clear(); healCounters.clear(); lastActionMarkers.clear(); recentTurnLogs.length = 0; pendingAreaEffects.length = 0; auraObservations.clear(); scheduleRender(); return; }
+    if (packet.init === '1' || packet.init === 1) { if (!state.active) { effectState.clear(); healCounters.clear(); auraObservations.clear(); lastAuraSnapshot = []; recentAuraLogs.length = 0; firstAuraLogs.length = 0; pendingAreaEffects.length = 0; } state.active = true; }
     else if (packet.warriors) state.active = true;
     if (validTeam(packet.ownTeam ?? packet.myteam) != null) state.ownTeam = validTeam(packet.ownTeam ?? packet.myteam);
     if (packet.enemyTeam !== undefined) state.enemyTeam = packet.enemyTeam;
@@ -443,7 +443,7 @@
       if (key && seen.has(key)) return false;
       if (key) seen.add(key);
       return true;
-    })];
+    })].filter(e => !isPassiveAura(e));
   }
   // Każde rzucenie efektu obszarowego to osobna instancja. Nie nadpisuj
   // poprzedniej instancji (także przy ponownym rzuceniu przez tę samą osobę).
@@ -508,6 +508,107 @@
       return;
     }
     for (const w of targets) setEffect(w.id,caster,spec.key,true);
+  }
+  // Aury grupowe: osobny klucz umiejętności + ID rzucającego.
+  // Czas nowych aur nie jest podany w logu Lootlog; nie zakładamy 8 tur.
+  const auraObservations = new Map();
+  const recentAuraLogs = [];
+  const firstAuraLogs = [];
+  let lastAuraSnapshot = [];
+  const auraDefs = [
+    {key:'szadz',name:'Szadź',pattern:/szadź|szadz|allslow_per/i},
+    {key:'pietno',name:'Piętno bestii',pattern:/piętno bestii|pietno bestii|taken_dmg(?:_per)?[-_]all|taken_dmg_per-row/i},
+    {key:'speed',name:'Aura szybkości',pattern:/podwójny dech|aura szybkości/i},
+    {key:'protect',name:'Aura ochrony',pattern:/aura ochrony/i},
+    {key:'fury',name:'Furia',pattern:/\bfuria\b/i}
+  ];
+  // Pasywne aury z rozpoczęcia walki nie są potrzebne w TH.
+  // Filtr po nazwie, nie po numerze logu: skład drużyny może się zmieniać.
+  const passiveAuraPattern = /promieniuje (?:spaczoną )?magią|aur[ąaę] leczenia|spaczon[ąa] magi[ąa]|aur[ąaę] życia|trując[ąa] mgł[ąaę]/i;
+  function isPassiveAura(effect) {
+    return passiveAuraPattern.test([effect?.friendlyName,effect?.name,effect?.id].filter(Boolean).join(' '));
+  }
+  function auraDefinition(effect) {
+    if (isPassiveAura(effect)) return undefined;
+    const id = String(effect?.id ?? '');
+    if (id === '123') return auraDefs[0];
+    if (id === '264') return auraDefs[1];
+    const label = [effect?.friendlyName,effect?.name,id].filter(Boolean).join(' ');
+    return auraDefs.find(d => d.pattern.test(label));
+  }
+  function observeAura(log, raw) {
+    const v = log.values;
+    if (firstAuraLogs.length < 100) firstAuraLogs.push(String(raw).slice(0,1600));
+    const spell = String(v.tspell || '');
+    const msg = String(v.txt || '');
+    // Rozpoznajemy nazwę skilla lub jednoznaczny komunikat aktywacji,
+    // a nie wzmiankę o aurze w opisie zwykłego trafienia.
+    const matches = auraDefs.slice(2).filter(d =>
+      d.pattern.test(spell) || (d.pattern.test(msg) &&
+        /promieniuje|emanuje|spowija się|wykonuje|została aktywowana|wygas|zakończ|znika/i.test(msg)));
+    if (spell || v.skillId !== undefined || matches.length || /aura|promieniuje|mgłą/i.test(String(raw))) {
+      recentAuraLogs.push(String(raw).slice(0,1600));
+      if (recentAuraLogs.length > 180) recentAuraLogs.shift();
+    }
+    if (!matches.length) return;
+    const names = Object.values(state.warriors).filter(w => msg.startsWith(w.name + ' '));
+    names.sort((a,b) => b.name.length-a.name.length);
+    const caster = names[0]?.id ?? log.casterId;
+    if (caster == null) return;
+    for (const def of matches) {
+      const key = def.key + ':' + caster;
+      if (/wygas|zakończ|znika|dezaktywow/i.test(msg)) {
+        auraObservations.delete(key);
+        continue;
+      }
+      // Bez czasu z danych gry: tylko obserwacja, nie deklaracja aktywności.
+      const source = state.warriors[String(caster)];
+      auraObservations.set(key,{...def,casterId:String(caster),casterTeam:source?.team ?? null,
+        observed:true, details:msg.match(/(?:[+-]\d+%)/g)?.join(' / ') || ''});
+    }
+  }
+  function groupedAuras() {
+    const rows = new Map();
+    const add = (def,e,recipient,tracked) => {
+      const caster = e.casterId == null ? null : String(e.casterId);
+      if (caster == null) return;
+      const key = def.key + ':' + caster;
+      const w = state.warriors[caster] || Object.values(state.warriors).find(w=>String(w.id)===caster);
+      const row = rows.get(key) || {key:def.key,name:def.name,casterId:caster,
+        casterTeam:validTeam(w?.team) ?? validTeam(e.casterTeam),
+        warriorName:w?.name ?? ('#'+caster), own:settings.highlightOwnEffects && caster===heroIdNow(),
+        remainingByTarget:new Map(), observed:false, native:false, tracked:false, details:''};
+      const duration = Number(e.maxDuration || e.duration || 0);
+      const remaining = e.remaining == null ? (duration > 0 ? duration - Number(e.elapsed || 0) : null) : Number(e.remaining);
+      if (remaining != null && Number.isFinite(remaining)) {
+        if (remaining <= 0) return;
+        const id = String(recipient ?? caster);
+        const old = row.remainingByTarget.get(id);
+        if (!old || !tracked) row.remainingByTarget.set(id,{remaining,tracked});
+      }
+      row.observed ||= !!e.observed;
+      row.native ||= !tracked && !e.observed;
+      row.tracked ||= tracked;
+      if (e.details) row.details=e.details;
+      rows.set(key,row);
+    };
+    for (const [id,entry] of effectState) for (const e of entry.effects.values()) {
+      const hp = state.warriors[id]?.hp;
+      if (hp != null && typeof hp !== 'object' && String(hp).trim() !== '' && Number(hp) <= 0) continue;
+      const def = auraDefinition(e);
+      if (def) add(def,e,id,true);
+    }
+    for (const w of Object.values(state.warriors)) for (const e of w.effects || []) {
+      const def = auraDefinition(e);
+      if (def) add(def,e,w.id,false);
+    }
+    for (const e of auraObservations.values()) add(e,e,null,false);
+    return [...rows.values()].map(({remainingByTarget,...row})=>{
+      const values=[...remainingByTarget.values()].map(v=>v.remaining);
+      return {...row,minRemaining:values.length?Math.min(...values):null,
+        maxRemaining:values.length?Math.max(...values):null,
+        estimated:[...remainingByTarget.values()].some(v=>v.tracked)};
+    });
   }
   let lastNpcTspellCaster = null;
   function applyBattleEffects(log) {
@@ -584,6 +685,7 @@
   function consumeLog(line) {
     receivedLogs++;
     const log = parseLog(line), txt = log.values.txt || '';
+    observeAura(log,line);
     if (/piętno|pietno|szadź|szadz|kląt|oslep|oślep|legbon_glare|legbon_curse|mcurse|skillId=264|skillId=123/i.test(String(line))) {
       recentEffectLogs.push(String(line).slice(0,1200));
       if (recentEffectLogs.length > 30) recentEffectLogs.shift();
@@ -652,7 +754,7 @@
       const side = belongsToAlly(id,w);
       const output = side === true ? ally : side === false ? enemy : unknown;
       for (const ef of list) {
-        
+        if (auraDefinition(ef) && ef.casterId != null) continue;
         output.push({...ef, targetId:id, warriorName:w.name,
         own:String(ef.casterId) === myId,
         maxDuration:ef.duration ?? ef.maxDuration,
@@ -682,6 +784,20 @@
       }).join('');
     };
     const allyHealing = healingHtml(true), enemyHealing = healingHtml(false);
+    const auraSides = {ally:[],enemy:[],unknown:[]};
+    for (const a of groupedAuras()) {
+      const side = belongsToAlly(a.casterId, {id:a.casterId,team:a.casterTeam});
+      auraSides[side === true ? 'ally' : side === false ? 'enemy' : 'unknown'].push(a);
+    }
+    const auraHtml = list => list.map(a=>{
+      let status;
+      if (a.maxRemaining != null) {
+        const turns = a.minRemaining === a.maxRemaining ? a.maxRemaining : a.minRemaining+'–'+a.maxRemaining;
+        status = (a.estimated?'~':'')+turns+' tur';
+      } else status = a.native ? 'czas nieznany' : 'wykryto · czas nieznany';
+      return `<div><span class="gold">${esc(a.warriorName)}:</span> <span class="${a.own?'own':''}">${esc(a.name)}</span> <span class="muted">(${esc(status)})${a.details?' '+esc(a.details):''}</span></div>`;
+    }).join('') || '<span class="muted">Brak rozpoznanych aur</span>';
+
 
     const critical = [];
     const prepared = Object.values(warriors).find(w => w.prepared);
@@ -695,7 +811,7 @@
       <div class="row fr-header"><span class="gold">TitanHelper</span></div>
       
       ${settings.showCriticalInfo?`<div class="section"><div class="gold">Ważne informacje</div>${critical.join('')||'<span class="muted">Brak</span>'}</div>`:''}
-      ${settings.showTeamEffects?`<div class="section"><div class="gold">Efekty Twojej drużyny</div>${effectHtml(ally)}</div><div class="section"><div class="gold">Efekty przeciwników</div>${effectHtml(enemy)}</div>${unknown.length ? `<div class="section"><div class="gold">Efekty — nieustalona drużyna</div>${effectHtml(unknown)}</div>` : ''}`:''}
+      ${settings.showTeamEffects?`<div class="section"><div class="gold">Aury Twojej drużyny</div>${auraHtml(auraSides.ally)}</div><div class="section"><div class="gold">Aury przeciwników</div>${auraHtml(auraSides.enemy)}</div>${auraSides.unknown.length?`<div class="section"><div class="gold">Aury — nieustalona drużyna</div>${auraHtml(auraSides.unknown)}</div>`:''}<div class="section"><div class="gold">Efekty Twojej drużyny</div>${effectHtml(ally)}</div><div class="section"><div class="gold">Efekty przeciwników</div>${effectHtml(enemy)}</div>${unknown.length ? `<div class="section"><div class="gold">Efekty — nieustalona drużyna</div>${effectHtml(unknown)}</div>` : ''}`:''}
       ${state.active && (allyRescue.length || enemyRescue.length) ? `<div class="section"><div class="gold">Ostatni ratunek — wykorzystany</div>${allyRescue.length ? `<div class="gold">Twoja drużyna</div>${effectHtml(allyRescue)}` : ''}${enemyRescue.length ? `<div class="gold">Przeciwnicy</div>${effectHtml(enemyRescue)}` : ''}</div>` : ''}
       ${settings.showHealingCounters && allyHealing ? `<div class="section"><div class="gold">Leki Twojej drużyny</div>${allyHealing}</div>` : ''}
       ${settings.showHealingCounters && enemyHealing ? `<div class="section"><div class="gold">Leki drużyny przeciwnej</div>${enemyHealing}</div>` : ''}
@@ -714,13 +830,14 @@
     parseLog,
     getDiagnostics: () => ({receivedLogs, trackedWarriors:effectState.size, trackedEffects:[...effectState.values()].reduce((n,v)=>n+v.effects.size,0), logKeys:[...observedLogKeys.entries()].sort((a,b)=>b[1]-a[1]).slice(0,25)}),
     getHealingCounters: () => [...healCounters.entries()].map(([id,v])=>({id,...v})),
-    getEffectDebug: () => ({version:'0.5.43',recentEffectLogs:[...recentEffectLogs],skillIds:[...observedSkillIds],turnActions:recentTurnLogs.slice(-15),actionCounts:[...lastActionMarkers],warriors:Object.values(state.warriors).map(w=>({id:w.id,name:w.name,team:w.team}))}),
+    getAuraDebug: () => ({auras:state.active?groupedAuras():lastAuraSnapshot,initialLogs:[...firstAuraLogs],logs:[...recentAuraLogs]}),
+    getEffectDebug: () => ({version:'0.5.46',recentEffectLogs:[...recentEffectLogs],skillIds:[...observedSkillIds],turnActions:recentTurnLogs.slice(-15),actionCounts:[...lastActionMarkers],warriors:Object.values(state.warriors).map(w=>({id:w.id,name:w.name,team:w.team}))}),
     getTrackedEffects: () => [...effectState.entries()].map(([id,v]) => ({id, effects:[...v.effects.values()]})),
     getDisplayedEffects: () => Object.values(state.warriors).map(w => ({id:w.id, name:w.name, nativeCount:w.effects?.length || 0, displayed:displayEffects(w).map(e => e.friendlyName || e.name)})),
     getState: () => typeof structuredClone === "function" ? structuredClone(state) : JSON.parse(JSON.stringify(state)),
     open: () => { localStorage.setItem('fr_manager_th_visible','true'); if (!win) nativeWindow(); else win.show?.(); installControls(); render(); },
     close: () => { localStorage.setItem('fr_manager_th_visible','false'); win?.hide?.(); },
-    version: '0.5.43'
+    version: '0.5.46'
   };
   window.__FROST_REAPER_TITAN__ = api;
   window.FrostReaperTitan = api;
