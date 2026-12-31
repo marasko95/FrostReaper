@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Frost Reaper - Auto Skill PvP
 // @namespace    https://autoskill-pvp.local/
-// @version      2.6.11
+// @version      2.6.12
 // @description  AutoSkill PvP — Frost Reaper Gothic Edition + Group Build
 // @match        https://*.margonem.pl/*
 // @match        https://*.margonem.com/*
@@ -116,6 +116,32 @@
         config.groupBuild = 0;
     }
 
+    // Osobne ustawienia wylogowania, niezależne od automatyzacji PvP.
+    config.logoutOnButton = config.logoutOnButton === true;
+    config.logoutOnClose = config.logoutOnClose === true;
+    config.logoutBuild = Number(config.logoutBuild) || 0;
+    if (!isValidExitBuild(config.logoutBuild)) config.logoutBuild = 0;
+    const EXIT_RESTORE_KEY = CONFIG_KEY + ":logout-restore";
+    let exitPhase = "idle";
+    let exitRecord = readExitRecord();
+    let replayLogout = false;
+    let lastReloadKeyAt = 0;
+
+    function isValidExitBuild(id) {
+        return Number.isInteger(id) && id >= 1 && id <= 9;
+    }
+    function readExitRecord() {
+        const r = readStoredConfig(EXIT_RESTORE_KEY);
+        return r && r.version === 1 && isValidExitBuild(r.previous) &&
+          isValidExitBuild(r.target) ? r : null;
+    }
+    function exitBusy() { return exitPhase !== "idle" || exitRecord !== null; }
+    function sameExitCharacter() {
+        const h = window.Engine?.hero?.d;
+        return !!h && String(h.id ?? "").trim() === characterId &&
+            String(h.account ?? "").trim() === accountId;
+    }
+
     function save() {
         try {
             localStorage.setItem(CONFIG_KEY, JSON.stringify(config));
@@ -139,6 +165,7 @@
     // =====================================================
 
     function canAutoSwitchForPvP() {
+        if (exitBusy()) return false;
         try {
             const E = window.Engine;
 
@@ -545,6 +572,11 @@
         <div class="as-row"><span class="as-title">Ustawienia AS</span></div>
         <div class="as-row"><span>Blokuj zmianę w grupie</span><input class="as-party-block" type="checkbox"></div>
         <div class="as-row"><span>Build grupowy</span><select class="as-group-build"></select></div>
+        <div class="as-row"><span class="as-title">EQ przy wylogowaniu</span></div>
+        <div class="as-row"><span>Przycisk „Wyloguj”</span><input class="as-logout-button" type="checkbox"></div>
+        <div class="as-row"><span>Zamknięcie strony/przeglądarki</span><input class="as-logout-close" type="checkbox"></div>
+        <div class="as-row"><span>Zestaw EQ na wyjście</span><select class="as-logout-build"></select></div>
+        <div class="as-note">Po wejściu przywraca poprzedni zestaw. Zamknięcie strony: próba bez gwarancji; F5 z menu przeglądarki może też ją uruchomić.</div>
         <div class="as-row"><span class="as-title">Zestawy według profesji</span></div>
         <div class="as-professions"></div>
       </div>`;
@@ -575,6 +607,31 @@
     const professionsContainer=panel.querySelector('.as-professions');
     const groupBuildSelect=panel.querySelector('.as-group-build');
     const status=panel.querySelector('.as-status-text');
+    const logoutButtonCheckbox=panel.querySelector('.as-logout-button');
+    const logoutCloseCheckbox=panel.querySelector('.as-logout-close');
+    const logoutBuildSelect=panel.querySelector('.as-logout-build');
+    logoutButtonCheckbox.checked=config.logoutOnButton;
+    logoutCloseCheckbox.checked=config.logoutOnClose;
+    logoutButtonCheckbox.addEventListener('change',()=>{
+        config.logoutOnButton=logoutButtonCheckbox.checked; save();
+    });
+    logoutCloseCheckbox.addEventListener('change',()=>{
+        config.logoutOnClose=logoutCloseCheckbox.checked; save();
+    });
+    logoutBuildSelect.addEventListener('change',()=>{
+        config.logoutBuild=Number(logoutBuildSelect.value)||0; save();
+    });
+    function refreshLogoutBuildOptions() {
+        logoutBuildSelect.replaceChildren();
+        const off=document.createElement('option');
+        off.value='0';off.textContent='Nie ustawiaj';logoutBuildSelect.appendChild(off);
+        for(let i=1;i<=9;i++){
+            const o=document.createElement('option');
+            o.value=String(i);o.textContent=getBuildName(i);logoutBuildSelect.appendChild(o);
+        }
+        logoutBuildSelect.value=String(config.logoutBuild||0);
+    }
+    refreshLogoutBuildOptions();
     checkbox.checked=config.enabled;
     partyCheckbox.checked=config.blockInParty;
     function setStatus(message){status.textContent=message;}
@@ -707,6 +764,7 @@
         });
 
         refreshGroupBuildOptions();
+        refreshLogoutBuildOptions();
 
         return true;
     }
@@ -772,6 +830,7 @@
     // =====================================================
 
     function setBuildDirect(id, reason) {
+        if (exitBusy()) return false;
         id = Number(id);
 
         try {
@@ -849,7 +908,203 @@
         catch (_) {return null;}
     }
 
+    // =====================================================
+    // ZESTAW NA WYLOGOWANIE I PRZYWRACANIE
+    // =====================================================
+    const EXIT_WAIT_MS = 6500;
+    const exitDelay = ms => new Promise(resolve => setTimeout(resolve, ms));
+    let exitNotice = null, exitNoticeTimer = null;
+
+    function exitMessage(message, actions = [], hideAfter = 0) {
+        setStatus(message);
+        clearTimeout(exitNoticeTimer);
+        if (!exitNotice) {
+            exitNotice = document.createElement('div');
+            exitNotice.style.cssText = 'position:fixed;top:15px;left:50%;transform:translateX(-50%);z-index:2147483645;background:#211c16;border:1px solid #c9a15b;border-radius:5px;color:#e8d7b2;padding:10px 14px;max-width:90vw;box-shadow:0 2px 10px #000;font:12px Arial,sans-serif';
+            document.body.appendChild(exitNotice);
+        }
+        exitNotice.replaceChildren();
+        const text = document.createElement('div');
+        text.textContent = 'AS: ' + message;
+        exitNotice.appendChild(text);
+        for (const [label,action] of actions) {
+            const b = document.createElement('button');
+            b.type='button'; b.textContent=label;
+            b.style.cssText='margin:7px 5px 0 0;padding:4px 8px;background:#382d20;border:1px solid #80633d;color:#e8d7b2;cursor:pointer;border-radius:3px';
+            b.addEventListener('click',action);
+            exitNotice.appendChild(b);
+        }
+        exitNotice.hidden=false;
+        if(hideAfter) exitNoticeTimer=setTimeout(()=>{if(exitNotice)exitNotice.hidden=true;},hideAfter);
+    }
+    function storeExitRecord(previous,target,source) {
+        if (!isValidExitBuild(previous) || !isValidExitBuild(target) || !sameExitCharacter()) return false;
+        const record = {version:1,previous,target,source,at:Date.now()};
+        try {
+            localStorage.setItem(EXIT_RESTORE_KEY,JSON.stringify(record));
+            if (localStorage.getItem(EXIT_RESTORE_KEY)!==JSON.stringify(record)) return false;
+            exitRecord=record;
+            return true;
+        } catch (_) { return false; }
+    }
+    function removeExitRecord() {
+        try {
+            localStorage.removeItem(EXIT_RESTORE_KEY);
+            if(localStorage.getItem(EXIT_RESTORE_KEY)!==null) return false;
+            exitRecord=null;
+            return true;
+        } catch (_) { return false; }
+    }
+    function exitBuildExists(id) {
+        try {
+            return isValidExitBuild(id) && !!window.Engine?.buildsManager?.getBuildsCommons?.()?.checkBuildExist(id);
+        } catch(_) { return false; }
+    }
+    // Korzystamy z oryginalnego zapytania gry, bez omijania ograniczeń serwera.
+    function requestExitBuild(id) {
+        if (!sameExitCharacter() || window.Engine?.battle?.show || !exitBuildExists(id)) return false;
+        if (currentBuildId()===id) return true;
+        try {
+            const R=window.Engine.buildsManager.getBuildsRequests();
+            if(typeof R?.setCurrentBuildId!=='function')return false;
+            R.setCurrentBuildId(id);
+            return true;
+        } catch (_) { return false; }
+    }
+    async function waitForExitCondition(test, timeout=EXIT_WAIT_MS) {
+        const until=Date.now()+timeout;
+        do {
+            if(!sameExitCharacter()) return false;
+            try { if(test()) return true; } catch (_) {}
+            if(Date.now()>=until)break;
+            await exitDelay(100);
+        } while(true);
+        return false;
+    }
+    async function switchExitBuild(id) {
+        if(!requestExitBuild(id))return false;
+        return waitForExitCondition(()=>currentBuildId()===id);
+    }
+    function restoreActions() {
+        return [
+            ['Przywróć zestaw',()=>void restoreExitBuild()],
+            ['Pomiń przywracanie',()=>{
+                if(exitPhase==='restoring'||exitPhase==='preparing')return;
+                if(!window.confirm('Zrezygnować z przywrócenia poprzedniego zestawu?'))return;
+                if(removeExitRecord()){exitPhase='idle';exitMessage('Przywracanie pominięte.',[],4000);}
+            }]
+        ];
+    }
+    async function restoreExitBuild() {
+        if(!exitRecord || exitPhase==='restoring' || exitPhase==='preparing' || !sameExitCharacter())return;
+        exitPhase='restoring';
+        const previous=exitRecord.previous;
+        exitMessage('Przywracam '+getBuildLabel(previous)+'…');
+        // Nie przełączamy zestawu w walce i nie usuwamy zapisu przed potwierdzeniem.
+        const ready=await waitForExitCondition(()=>!window.Engine?.battle?.show &&
+            isValidExitBuild(currentBuildId()) && exitBuildExists(previous),12000);
+        const ok=ready && (currentBuildId()===previous || await switchExitBuild(previous));
+        if(ok && removeExitRecord()) {
+            exitPhase='idle';
+            lastBuildRequest={id:null,at:0};
+            clearPvPTarget();
+            exitMessage('Przywrócono '+getBuildLabel(previous)+'.',[],3500);
+        } else {
+            exitPhase='recovery';
+            exitMessage('Nie udało się potwierdzić przywrócenia EQ. Zapis zachowany.',restoreActions());
+        }
+    }
+    function logoutButtonFrom(target) {
+        if(!(target instanceof Element))return null;
+        const button=target.closest('.button.small.red');
+        return button?.querySelector('.label')?.textContent?.trim().toLocaleLowerCase('pl')==='wyloguj'
+            ? button : null;
+    }
+    async function prepareLogout(button,clicked) {
+        if(!sameExitCharacter() || !exitBuildExists(config.logoutBuild) || window.Engine?.battle?.show){
+            exitMessage('Nie można zmienić EQ przed wylogowaniem (walka lub niedostępny zestaw).',[],6000);
+            return;
+        }
+        exitPhase='preparing';
+        const target=config.logoutBuild;
+        exitMessage('Przygotowuję '+getBuildLabel(target)+' na wylogowanie…');
+        // Nie zapisuj zestawu w trakcie poprzedniej automatycznej zmiany.
+        const settled=await waitForExitCondition(()=>isValidExitBuild(currentBuildId()) &&
+            (!lastBuildRequest.id || currentBuildId()===lastBuildRequest.id ||
+                Date.now()-lastBuildRequest.at>=BUILD_RETRY_MS),2500);
+        if(!settled || !sameExitCharacter() || window.Engine?.battle?.show || !button.isConnected) {
+            exitPhase='idle';
+            exitMessage('Nie udało się przygotować wylogowania. Kliknij Wyloguj ponownie.',[],6000);
+            return;
+        }
+        const previous=currentBuildId();
+        if(!storeExitRecord(previous,target,'button')) {
+            exitPhase='idle';
+            exitMessage('Nie udało się zapisać poprzedniego EQ. Wylogowanie zatrzymane.',[],6000);
+            return;
+        }
+        const ok=await switchExitBuild(target);
+        if(!ok || !sameExitCharacter() || window.Engine?.battle?.show || !button.isConnected){
+            exitPhase='recovery';
+            exitMessage('Nie potwierdzono zmiany EQ albo zamknięto menu. Wylogowanie zatrzymane.',restoreActions());
+            return;
+        }
+        exitPhase='departing';
+        exitMessage('EQ potwierdzone. Wylogowuję…');
+        replayLogout=true;
+        try {
+            (clicked?.isConnected && button.contains(clicked) ? clicked : button).click();
+        } catch (_) {
+            exitPhase='recovery';
+            exitMessage('Nie udało się wylogować. Możesz przywrócić EQ.',restoreActions());
+        } finally { replayLogout=false; }
+        // Jeśli gra otworzyła potwierdzenie lub anulowano wylogowanie, nie
+        // nadpisujemy poprzedniego zapisu i nie przywracamy EQ za plecami gracza.
+        setTimeout(()=>{
+            if(exitPhase==='departing' && sameExitCharacter() && exitRecord) {
+                exitMessage('Jeśli anulowano wylogowanie, przywróć poprzedni EQ.',restoreActions());
+            }
+        },10000);
+    }
+    function installExitHooks() {
+        window.addEventListener('click',e=>{
+            if(replayLogout || !e.isTrusted || e.button!==0) return;
+            const button=logoutButtonFrom(e.target);
+            if(!button)return;
+            // Natywne kolejne potwierdzenie po udanej zmianie zestawu.
+            if(exitPhase==='departing' && exitRecord && currentBuildId()===exitRecord.target) return;
+            if(!exitBusy() && (!config.logoutOnButton || !isValidExitBuild(config.logoutBuild))) return;
+            e.preventDefault();e.stopImmediatePropagation();
+            if(exitBusy()){
+                if(exitPhase!=='preparing' && exitPhase!=='restoring')
+                    exitMessage('Najpierw przywróć zapisany zestaw EQ.',restoreActions());
+                return;
+            }
+            void prepareLogout(button,e.target);
+        },true);
+        window.addEventListener('keydown',e=>{
+            if(e.key==='F5'||((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='r')) lastReloadKeyAt=Date.now();
+        },true);
+        // pagehide występuje przy zamknięciu/nawigacji, nie gwarantuje wysłania
+        // zwykłego żądania gry. Nie wymusza żadnego dialogu przed zamknięciem.
+        window.addEventListener('pagehide',e=>{
+            if(e.persisted || !config.logoutOnClose || exitBusy() || !sameExitCharacter() ||
+               window.Engine?.battle?.show || (lastReloadKeyAt && Date.now()-lastReloadKeyAt<2000)) return;
+            const previous=currentBuildId(),target=config.logoutBuild;
+            if(!exitBuildExists(target)||!isValidExitBuild(previous)||previous===target) return;
+            if(lastBuildRequest.id && previous!==lastBuildRequest.id && Date.now()-lastBuildRequest.at<BUILD_RETRY_MS)return;
+            if(!storeExitRecord(previous,target,'pagehide'))return;
+            exitPhase='departing';
+            requestExitBuild(target);
+        });
+        window.addEventListener('pageshow',e=>{
+            if(e.persisted && exitRecord)void restoreExitBuild();
+        });
+        if(exitRecord)void restoreExitBuild();
+    }
+
     function applyGroupBuild() {
+        if (exitBusy()) return false;
         try {
             const party = getPartyInfo();
             wasInParty = party.inParty;
@@ -897,6 +1152,7 @@
     // =====================================================
 
     function changeBuild(id, playerData, confirmedBattle = false) {
+        if (exitBusy()) return false;
         id = Number(id);
 
         try {
@@ -965,6 +1221,7 @@
     // =====================================================
 
     function opponentDetected(professionValue, nick, playerData, confirmedBattle = false) {
+        if (exitBusy()) return false;
         if (!config.enabled) return;
         if (pendingRestoreBuild != null || (wasInParty && !getPartyInfo().inParty)) { applyGroupBuild(); return; }
         if (!confirmedBattle && (window.Engine?.battle?.show || Date.now() < battleTargetLockUntil)) return;
@@ -1025,6 +1282,7 @@
     // =====================================================
 
     function checkNearbyPlayers() {
+        if (exitBusy()) return false;
         try {
             if (!config.enabled) { clearPvPTarget(); return; }
             if (pendingRestoreBuild != null || (wasInParty && !getPartyInfo().inParty)) { applyGroupBuild(); clearPvPTarget(); return; }
@@ -1262,6 +1520,7 @@
         const originalUpdateData = battle.updateData;
 
         function wrappedUpdateData(r, i, a) {
+            if (exitBusy()) return originalUpdateData.call(this, r, i, a);
             try {
                 if (
                     config.enabled &&
@@ -1366,6 +1625,9 @@
         checkNearbyPlayers,
         getPartyInfo,
         getBuildNames,
+        getLogoutStatus: () => ({phase:exitPhase,record:exitRecord?{...exitRecord}:null,current:currentBuildId(),
+            button:config.logoutOnButton,close:config.logoutOnClose,target:config.logoutBuild}),
+        restoreLogoutBuild: restoreExitBuild,
         refreshBuildOptions,
         canAutoSwitchForPvP,
         isFriendlyPlayer,
@@ -1392,6 +1654,7 @@
             : "Automatyzacja wyłączona."
     );
 
+    installExitHooks();
     // Jeśli skrypt startuje, gdy postać już jest w grupie.
     applyGroupBuild();
 
