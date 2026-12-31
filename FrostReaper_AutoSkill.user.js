@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Frost Reaper - Auto Skill PvP
 // @namespace    https://autoskill-pvp.local/
-// @version      2.6.13
+// @version      2.6.14
 // @description  AutoSkill PvP — Frost Reaper Gothic Edition + Group Build
 // @match        https://*.margonem.pl/*
 // @match        https://*.margonem.com/*
@@ -143,7 +143,7 @@
         return r && r.version === 1 && isValidExitBuild(r.previous) &&
           isValidExitBuild(r.target) ? r : null;
     }
-    function exitBusy() { return exitPhase !== "idle" || exitRecord !== null; }
+    function exitBusy() { return !sameExitCharacter() || exitPhase !== "idle" || exitRecord !== null; }
     function sameExitCharacter() {
         const h = window.Engine?.hero?.d;
         return !!h && String(h.id ?? "").trim() === characterId &&
@@ -581,7 +581,7 @@
         <div class="as-row"><span>Blokuj zmianę w grupie</span><input class="as-party-block" type="checkbox"></div>
         <div class="as-row"><span>Build grupowy</span><select class="as-group-build"></select></div>
         <div class="as-row"><span class="as-title">EQ przy wylogowaniu</span></div>
-        <div class="as-row"><span>Przycisk „Wyloguj”</span><input class="as-logout-button" type="checkbox"></div>
+        <div class="as-row"><span>Wyloguj / przeloguj postać</span><input class="as-logout-button" type="checkbox"></div>
         <div class="as-row"><span>Zamknięcie strony/przeglądarki</span><input class="as-logout-close" type="checkbox"></div>
         <div class="as-row"><span>Zestaw EQ na wyjście</span><select class="as-logout-build"></select></div>
         <div class="as-note">Po wejściu przywraca poprzedni zestaw. Zamknięcie strony: próba bez gwarancji; F5 z menu przeglądarki może też ją uruchomić.</div>
@@ -1029,12 +1029,22 @@
     }
     function logoutButtonFrom(target) {
         const element=target instanceof Element?target:target?.parentElement;
-        const button=element?.closest?.('.button.small.red');
-        return (button?.querySelector('.label')?.textContent ?? button?.textContent ?? '').trim().toLocaleLowerCase('pl')==='wyloguj'
-            ? button : null;
+        // Relogger: kliknięcie awatara kolejnej postaci jest osobną ścieżką wyjścia.
+        const avatar=element?.closest?.('.relogger__characters .relogger__one-character');
+        if(avatar)return avatar;
+        const button=element?.closest?.('.button.small.red,button,a,[role="button"],.menu-item');
+        if(!button)return null;
+        const label=(button.querySelector('.label')?.textContent ?? button.textContent ?? '').trim().toLocaleLowerCase('pl');
+        const title=(button.getAttribute?.('aria-label')||button.getAttribute?.('title')||'').trim().toLocaleLowerCase('pl');
+        return ['wyloguj','wyloguj postać','przeloguj','przeloguj postać'].includes(label) ||
+            ['wyloguj','wyloguj postać','przeloguj','przeloguj postać'].includes(title)?button:null;
+    }
+    function exitButtonKind(button) {
+        return button?.matches?.('.relogger__one-character')?'relogger':'button';
     }
     async function prepareLogout(button,clicked) {
-        traceExit('prepare-button',{target:config.logoutBuild,exists:exitBuildExists(config.logoutBuild),battle:!!window.Engine?.battle?.show});
+        const source=exitButtonKind(button);
+        traceExit('prepare-button',{source,target:config.logoutBuild,exists:exitBuildExists(config.logoutBuild),battle:!!window.Engine?.battle?.show});
         if(!sameExitCharacter() || !exitBuildExists(config.logoutBuild) || window.Engine?.battle?.show){
             exitMessage('Nie można zmienić EQ przed wylogowaniem (walka lub niedostępny zestaw).',[],6000);
             return;
@@ -1052,23 +1062,28 @@
             return;
         }
         const previous=currentBuildId();
-        if(!storeExitRecord(previous,target,'button')) {
+        if(!storeExitRecord(previous,target,source)) {
             exitPhase='idle';
             exitMessage('Nie udało się zapisać poprzedniego EQ. Wylogowanie zatrzymane.',[],6000);
             return;
         }
         const ok=await switchExitBuild(target);
-        if(!ok || !sameExitCharacter() || window.Engine?.battle?.show || !button.isConnected){
+        if(!ok || !sameExitCharacter() || window.Engine?.battle?.show){
             exitPhase='recovery';
             exitMessage('Nie potwierdzono zmiany EQ albo zamknięto menu. Wylogowanie zatrzymane.',restoreActions());
             return;
         }
         exitPhase='departing';
-        traceExit('logout-replay',{target});
-        exitMessage('EQ potwierdzone. Wylogowuję…');
+        if(!button.isConnected){
+            traceExit('exit-control-detached',{source,target});
+            exitMessage('EQ potwierdzone. Otwórz menu i ponownie wybierz wylogowanie/przelogowanie.',restoreActions());
+            return;
+        }
+        traceExit('logout-replay',{source,target});
+        exitMessage('EQ potwierdzone. Wylogowuję/przelogowuję…');
         replayLogout=true;
         try {
-            (clicked?.isConnected && button.contains(clicked) ? clicked : button).click();
+            (clicked?.isConnected && button.contains(clicked) && typeof clicked.click==='function' ? clicked : button).click();
         } catch (_) {
             exitPhase='recovery';
             exitMessage('Nie udało się wylogować. Możesz przywrócić EQ.',restoreActions());
@@ -1096,6 +1111,13 @@
             if(e.button!==undefined && e.button!==0)return;
             const button=findButton(e);
             pressedLogout=button?{button,pointerId:e.pointerId}:null;
+            // Relogger może reagować już na pointerdown. Wstrzymaj je do
+            // pointerup/click, ale tylko przy faktycznie włączonym przełączaniu.
+            if(button && exitButtonKind(button)==='relogger' && !replayLogout &&
+                config.logoutOnButton && isValidExitBuild(config.logoutBuild) &&
+                !(exitPhase==='departing' && exitRecord && currentBuildId()===exitRecord.target)){
+                e.preventDefault();e.stopImmediatePropagation();
+            }
         }
         function catchLogout(e) {
             if(replayLogout || (typeof e.button==='number' && e.button!==0))return;
@@ -1116,7 +1138,7 @@
             // wprost od użytkownika (isTrusted=false, button może być undefined).
             e.preventDefault();e.stopImmediatePropagation();
             if(e.type==='pointerup')suppressClickUntil=Date.now()+700;
-            traceExit('logout-event',{type:e.type,trusted:!!e.isTrusted});
+            traceExit('logout-event',{type:e.type,trusted:!!e.isTrusted,source:exitButtonKind(button)});
             if(exitBusy()){
                 if(exitPhase!=='preparing' && exitPhase!=='restoring')
                     exitMessage('Najpierw przywróć zapisany zestaw EQ.',restoreActions());
@@ -1127,15 +1149,16 @@
         function bindDirect(root) {
             if(!root || root.nodeType!==1)return;
             const candidates=[];
-            if(root.matches?.('.button.small.red'))candidates.push(root);
-            for(const node of root.querySelectorAll?.('.button.small.red')||[])candidates.push(node);
+            const selector='.button.small.red,.relogger__characters .relogger__one-character';
+            if(root.matches?.(selector))candidates.push(root);
+            for(const node of root.querySelectorAll?.(selector)||[])candidates.push(node);
             for(const button of candidates){
                 if(directlyBound.has(button) || !logoutButtonFrom(button))continue;
                 directlyBound.add(button);
                 button.addEventListener('pointerdown',rememberPointer,true);
                 button.addEventListener('pointerup',catchLogout,true);
                 button.addEventListener('click',catchLogout,true);
-                traceExit('logout-button-bound');
+                traceExit('logout-button-bound',{source:exitButtonKind(button)});
             }
         }
         // Capture w trzech miejscach, także na natywnym przycisku.
