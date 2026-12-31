@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Frost Reaper - Auto Skill PvP
 // @namespace    https://autoskill-pvp.local/
-// @version      2.6.12
+// @version      2.6.13
 // @description  AutoSkill PvP — Frost Reaper Gothic Edition + Group Build
 // @match        https://*.margonem.pl/*
 // @match        https://*.margonem.com/*
@@ -126,6 +126,14 @@
     let exitRecord = readExitRecord();
     let replayLogout = false;
     let lastReloadKeyAt = 0;
+    const EXIT_TRACE_KEY = CONFIG_KEY + ":logout-trace";
+    let exitTrace = readStoredConfig(EXIT_TRACE_KEY)?.entries;
+    if(!Array.isArray(exitTrace))exitTrace=[];
+    function traceExit(event,details={}) {
+        exitTrace.push({at:Date.now(),event,current:currentBuildId(),...details});
+        if(exitTrace.length>24)exitTrace.splice(0,exitTrace.length-24);
+        try{localStorage.setItem(EXIT_TRACE_KEY,JSON.stringify({entries:exitTrace}));}catch(_){}
+    }
 
     function isValidExitBuild(id) {
         return Number.isInteger(id) && id >= 1 && id <= 9;
@@ -967,9 +975,10 @@
         try {
             const R=window.Engine.buildsManager.getBuildsRequests();
             if(typeof R?.setCurrentBuildId!=='function')return false;
+            traceExit('request-build',{id});
             R.setCurrentBuildId(id);
             return true;
-        } catch (_) { return false; }
+        } catch (error) { traceExit('request-error',{id,message:String(error?.message||error)});return false; }
     }
     async function waitForExitCondition(test, timeout=EXIT_WAIT_MS) {
         const until=Date.now()+timeout;
@@ -983,7 +992,9 @@
     }
     async function switchExitBuild(id) {
         if(!requestExitBuild(id))return false;
-        return waitForExitCondition(()=>currentBuildId()===id);
+        const ok=await waitForExitCondition(()=>currentBuildId()===id);
+        traceExit(ok?'confirmed-build':'build-timeout',{id});
+        return ok;
     }
     function restoreActions() {
         return [
@@ -999,6 +1010,7 @@
         if(!exitRecord || exitPhase==='restoring' || exitPhase==='preparing' || !sameExitCharacter())return;
         exitPhase='restoring';
         const previous=exitRecord.previous;
+        traceExit('restore-start',{previous,target:exitRecord.target,source:exitRecord.source});
         exitMessage('Przywracam '+getBuildLabel(previous)+'…');
         // Nie przełączamy zestawu w walce i nie usuwamy zapisu przed potwierdzeniem.
         const ready=await waitForExitCondition(()=>!window.Engine?.battle?.show &&
@@ -1008,6 +1020,7 @@
             exitPhase='idle';
             lastBuildRequest={id:null,at:0};
             clearPvPTarget();
+            traceExit('restore-confirmed',{previous});
             exitMessage('Przywrócono '+getBuildLabel(previous)+'.',[],3500);
         } else {
             exitPhase='recovery';
@@ -1015,12 +1028,13 @@
         }
     }
     function logoutButtonFrom(target) {
-        if(!(target instanceof Element))return null;
-        const button=target.closest('.button.small.red');
-        return button?.querySelector('.label')?.textContent?.trim().toLocaleLowerCase('pl')==='wyloguj'
+        const element=target instanceof Element?target:target?.parentElement;
+        const button=element?.closest?.('.button.small.red');
+        return (button?.querySelector('.label')?.textContent ?? button?.textContent ?? '').trim().toLocaleLowerCase('pl')==='wyloguj'
             ? button : null;
     }
     async function prepareLogout(button,clicked) {
+        traceExit('prepare-button',{target:config.logoutBuild,exists:exitBuildExists(config.logoutBuild),battle:!!window.Engine?.battle?.show});
         if(!sameExitCharacter() || !exitBuildExists(config.logoutBuild) || window.Engine?.battle?.show){
             exitMessage('Nie można zmienić EQ przed wylogowaniem (walka lub niedostępny zestaw).',[],6000);
             return;
@@ -1050,6 +1064,7 @@
             return;
         }
         exitPhase='departing';
+        traceExit('logout-replay',{target});
         exitMessage('EQ potwierdzone. Wylogowuję…');
         replayLogout=true;
         try {
@@ -1067,39 +1082,110 @@
         },10000);
     }
     function installExitHooks() {
-        window.addEventListener('click',e=>{
-            if(replayLogout || !e.isTrusted || e.button!==0) return;
-            const button=logoutButtonFrom(e.target);
+        let pressedLogout=null;
+        let suppressClickUntil=0;
+        const directlyBound=new WeakSet();
+        function findButton(e) {
+            for(const node of e.composedPath?.()||[]) {
+                const b=logoutButtonFrom(node);
+                if(b)return b;
+            }
+            return logoutButtonFrom(e.target)||logoutButtonFrom(e.currentTarget);
+        }
+        function rememberPointer(e) {
+            if(e.button!==undefined && e.button!==0)return;
+            const button=findButton(e);
+            pressedLogout=button?{button,pointerId:e.pointerId}:null;
+        }
+        function catchLogout(e) {
+            if(replayLogout || (typeof e.button==='number' && e.button!==0))return;
+            const button=findButton(e);
             if(!button)return;
-            // Natywne kolejne potwierdzenie po udanej zmianie zestawu.
-            if(exitPhase==='departing' && exitRecord && currentBuildId()===exitRecord.target) return;
-            if(!exitBusy() && (!config.logoutOnButton || !isValidExitBuild(config.logoutBuild))) return;
+            if(e.type==='pointerup'){
+                if(pressedLogout?.button!==button || pressedLogout.pointerId!==e.pointerId)return;
+                pressedLogout=null;
+            }
+            const pointerClick=e.type==='click' && Date.now()<suppressClickUntil;
+            if(pointerClick){
+                e.preventDefault();e.stopImmediatePropagation();
+                return;
+            }
+            if(exitPhase==='departing' && exitRecord && currentBuildId()===exitRecord.target)return;
+            if(!exitBusy() && (!config.logoutOnButton || !isValidExitBuild(config.logoutBuild)))return;
+            // Silnik może wywołać syntetyczne zdarzenie click niepochodzące
+            // wprost od użytkownika (isTrusted=false, button może być undefined).
             e.preventDefault();e.stopImmediatePropagation();
+            if(e.type==='pointerup')suppressClickUntil=Date.now()+700;
+            traceExit('logout-event',{type:e.type,trusted:!!e.isTrusted});
             if(exitBusy()){
                 if(exitPhase!=='preparing' && exitPhase!=='restoring')
                     exitMessage('Najpierw przywróć zapisany zestaw EQ.',restoreActions());
                 return;
             }
             void prepareLogout(button,e.target);
-        },true);
-        window.addEventListener('keydown',e=>{
-            if(e.key==='F5'||((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='r')) lastReloadKeyAt=Date.now();
-        },true);
-        // pagehide występuje przy zamknięciu/nawigacji, nie gwarantuje wysłania
-        // zwykłego żądania gry. Nie wymusza żadnego dialogu przed zamknięciem.
-        window.addEventListener('pagehide',e=>{
-            if(e.persisted || !config.logoutOnClose || exitBusy() || !sameExitCharacter() ||
-               window.Engine?.battle?.show || (lastReloadKeyAt && Date.now()-lastReloadKeyAt<2000)) return;
-            const previous=currentBuildId(),target=config.logoutBuild;
-            if(!exitBuildExists(target)||!isValidExitBuild(previous)||previous===target) return;
-            if(lastBuildRequest.id && previous!==lastBuildRequest.id && Date.now()-lastBuildRequest.at<BUILD_RETRY_MS)return;
-            if(!storeExitRecord(previous,target,'pagehide'))return;
-            exitPhase='departing';
-            requestExitBuild(target);
+        }
+        function bindDirect(root) {
+            if(!root || root.nodeType!==1)return;
+            const candidates=[];
+            if(root.matches?.('.button.small.red'))candidates.push(root);
+            for(const node of root.querySelectorAll?.('.button.small.red')||[])candidates.push(node);
+            for(const button of candidates){
+                if(directlyBound.has(button) || !logoutButtonFrom(button))continue;
+                directlyBound.add(button);
+                button.addEventListener('pointerdown',rememberPointer,true);
+                button.addEventListener('pointerup',catchLogout,true);
+                button.addEventListener('click',catchLogout,true);
+                traceExit('logout-button-bound');
+            }
+        }
+        // Capture w trzech miejscach, także na natywnym przycisku.
+        // Observer dotyczy tylko nowo dodanych elementów, nie przebudowuje UI.
+        for(const target of [window,document]){
+            target.addEventListener('pointerdown',rememberPointer,true);
+            target.addEventListener('pointerup',catchLogout,true);
+            target.addEventListener('click',catchLogout,true);
+        }
+        bindDirect(document.body);
+        const observer=new MutationObserver(records=>{
+            for(const record of records)for(const node of record.addedNodes)bindDirect(node);
         });
+        observer.observe(document.body,{childList:true,subtree:true});
+        window.addEventListener('keydown',e=>{
+            if(e.key==='F5'||((e.ctrlKey||e.metaKey)&&String(e.key).toLowerCase()==='r')) lastReloadKeyAt=Date.now();
+        },true);
+        function attemptClose(event) {
+            if(!config.logoutOnClose || exitBusy() || !sameExitCharacter() || event.persisted)return;
+            if(lastReloadKeyAt && Date.now()-lastReloadKeyAt<2000){
+                traceExit('close-skip-reload',{type:event.type});return;
+            }
+            const previous=currentBuildId(),target=config.logoutBuild;
+            if(window.Engine?.battle?.show || !exitBuildExists(target)||!isValidExitBuild(previous)||previous===target){
+                traceExit('close-skip',{type:event.type,target,battle:!!window.Engine?.battle?.show});return;
+            }
+            if(lastBuildRequest.id && previous!==lastBuildRequest.id && Date.now()-lastBuildRequest.at<BUILD_RETRY_MS){
+                traceExit('close-skip-pending',{type:event.type});return;
+            }
+            if(!storeExitRecord(previous,target,event.type)){
+                traceExit('close-storage-failed',{type:event.type});return;
+            }
+            exitPhase='departing';
+            traceExit('close-attempt',{type:event.type,previous,target});
+            requestExitBuild(target);
+            // Jeśli nawigację anulowano i wciąż jesteśmy na tej samej stronie,
+            // przywróć zapis. Przy faktycznym zamknięciu timer już nie zadziała.
+            if(event.type==='beforeunload')setTimeout(()=>{
+                if(exitPhase==='departing' && exitRecord?.source==='beforeunload'&&sameExitCharacter())
+                    void restoreExitBuild();
+            },3500);
+        }
+        // beforeunload wcześniej niż pagehide; zawsze tylko jedna próba.
+        // Nie wyświetlamy dialogu potwierdzenia zamknięcia przeglądarki.
+        window.addEventListener('beforeunload',attemptClose,true);
+        window.addEventListener('pagehide',attemptClose,true);
         window.addEventListener('pageshow',e=>{
             if(e.persisted && exitRecord)void restoreExitBuild();
         });
+        traceExit('hooks-ready',{button:config.logoutOnButton,close:config.logoutOnClose,target:config.logoutBuild});
         if(exitRecord)void restoreExitBuild();
     }
 
@@ -1626,7 +1712,8 @@
         getPartyInfo,
         getBuildNames,
         getLogoutStatus: () => ({phase:exitPhase,record:exitRecord?{...exitRecord}:null,current:currentBuildId(),
-            button:config.logoutOnButton,close:config.logoutOnClose,target:config.logoutBuild}),
+            button:config.logoutOnButton,close:config.logoutOnClose,target:config.logoutBuild,
+            targetExists:exitBuildExists(config.logoutBuild),trace:exitTrace.slice()}),
         restoreLogoutBuild: restoreExitBuild,
         refreshBuildOptions,
         canAutoSwitchForPvP,
